@@ -34,6 +34,7 @@ export const HUB_TILES: Tile[] = [
   { id: "agent-training", label: "Agent Training", hint: "New agent training", group: "Tools", href: "https://bly-agent-training.vercel.app/#/agent" },
   { id: "video-library", label: "Video Library", hint: "Video classes (Slack sign-in)", group: "Tools", href: "https://bly-video-library.kevin-jones-cd2.workers.dev" },
   { id: "calendar-2027", label: "Calendar Planner", hint: "2027 training calendar", group: "Tools", href: "https://bly-calendar-planner.vercel.app" },
+  { id: "workbook-library", label: "Workbook Library", hint: "Interactive class workbooks (separate sign-in)", group: "Tools", href: "https://bly-workbook-library.vercel.app" },
 ];
 
 const GROUPS = ["Apps", "Metrics", "CRM & leads", "Recruiting", "Tools"];
