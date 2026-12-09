@@ -17,6 +17,16 @@ const PL: Record<Per, string> = { mtd: "Month to date", lm: "Last month", ytd: "
 const n0 = (x: number | null | undefined) => (x == null ? "n/a" : Math.round(x).toLocaleString("en-US"));
 const usd = (x: number | null | undefined) => (x == null ? "n/a" : "$" + Math.round(x).toLocaleString("en-US"));
 const usdK = (x: number) => (x >= 1e6 ? "$" + (x / 1e6).toFixed(2) + "M" : "$" + Math.round(x / 1000) + "K");
+// Pending volume / GCI (Kevin 2026-12-09). Standing agent-view excludes: Jesse Jones, Kahla, TC accounts, Test, Training Agent, Suchecki, Nyka (whole-word matches, no substring "tc").
+const PEND_EXCL = /^jesse jones\b|\bkahla\b|\bsuchecki\b|\bnyka\b|\btraining agent\b|^test\b|\btest agent\b|transaction coordinator|\btc\b/i;
+const pendExcluded = (nm: string) => PEND_EXCL.test(String(nm || "").trim());
+const pendVolTxt = (o: any) => (o && o.pVol != null ? usd(o.pVol) : "n/a");
+const pendGciTxt = (o: any) => { if (!o || o.pGci == null) return "n/a"; const m = o.pGciMiss || 0; return m && !(o.pGci > 0) ? `missing (${m} deal${m > 1 ? "s" : ""}, GCI not in eXp export)` : usd(o.pGci) + (m ? ` + ${m} deal${m > 1 ? "s" : ""} missing GCI` : ""); };
+const pendGciCell = (o: any) => { if (!o || o.pGci == null) return "n/a"; const m = o.pGciMiss || 0;
+  const tip = "Gross GCI is not in the eXp export for " + m + " pending deal" + (m > 1 ? "s" : "") + " (shown as missing, not estimated).";
+  if (m && !(o.pGci > 0)) return { text: "—", node: <span className="miss" title={tip}>missing ({m})</span>, sort: -1 };
+  if (m) return { text: usd(o.pGci), node: <Fragment>{usd(o.pGci)} <span className="miss" title={tip}>+{m} missing</span></Fragment> };
+  return usd(o.pGci); };
 const pct = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) + "%" : "n/a");
 const yoy = (a: number, b: number) => (b ? (a >= b ? "+" : "") + (((a - b) / b) * 100).toFixed(1) + "% vs last YTD" : "");
 const fmtDate = (s: string) => { const [y, m, d] = s.split("-"); return `${m}/${d}`; };
@@ -104,7 +114,7 @@ export default function Dashboard() {
   /** Agent GCI = Total GCI − Company dollar. Deb/Kevin = 0. Missing company dollar treated as 0 when GCI exists. */
   const agentGci = (gci: any, co: any, nm: string) => { if (isCoOwner(nm)) return 0; if (!okNum(gci)) return null; return gci - (okNum(co) ? co : 0); };
   const view = tab === "agents" ? "agent" : tab === "isa" ? "isa" : tab === "coaching" ? "coaching" : "team"; // group comes from the tab
-  const SG = (o: any) => (!o || lrOn === "on" ? o : { ...o, sUnits: o.sUnitsX || o.sUnits, sVol: o.sVolX || o.sVol, sGci: o.sGciX || o.sGci, xRev: o.xRevX || o.xRev, pend: o.pendX ?? o.pend, coDollar: o.coDollarX || o.coDollar,
+  const SG = (o: any) => (!o || lrOn === "on" ? o : { ...o, sUnits: o.sUnitsX || o.sUnits, sVol: o.sVolX || o.sVol, sGci: o.sGciX || o.sGci, xRev: o.xRevX || o.xRev, pend: o.pendX ?? o.pend, pVol: o.pVolX ?? o.pVol, pGci: o.pGciX ?? o.pGci, pDeals: o.pDealsX ?? o.pDeals, pGciMiss: o.pGciMissX ?? o.pGciMiss, coDollar: o.coDollarX || o.coDollar,
     mon: o.mon && { ...o.mon, mon_sisu_units: o.mon.mon_sisu_units_x || o.mon.mon_sisu_units, mon_sisu_gci: o.mon.mon_sisu_gci_x || o.mon.mon_sisu_gci, mon_exp_rev: o.mon.mon_exp_rev_x || o.mon.mon_exp_rev } });
   const LRL = lrOn === "on" ? "incl. leases & referrals" : "excl. leases & referrals";
   // Per-agent closings (Kevin 2026-11-02): closed SALES credited to the working agent (Sisu; SkySlope for unassigned rows, SkySlope close date).
@@ -185,7 +195,7 @@ export default function Dashboard() {
     });
     if (tab === "team") { // main Team screen: Snapshot / Pacing / CEO; legacy sections live under Details
       const fi = kids.findIndex((c: any) => c.props && c.props.heading === "Filters");
-      const keep = mainTab === "details" ? kids : kids.filter((c: any) => !(c.props && c.props.heading && c.props.heading !== "Filters"));
+      const keep = mainTab === "details" ? [...kids] : kids.filter((c: any) => !(c.props && c.props.heading && c.props.heading !== "Filters"));
       kids.length = 0; kids.push(...keep);
       kids.splice(fi + 1, 0, <MainScreen key="main" data={D.main} lrOn={lrOn === "on"} tab={mainTab} setTab={setMainTab} agent={gA} />);
     }
@@ -234,7 +244,9 @@ export default function Dashboard() {
           ["Closed sales volume", usd(s.xVol[i]), "eXp report"],
           ["Team revenue (all eXp Team Revenue)", usd(s.xRev[i]), "Same total as Company dollar under the all-agent Team Revenue rule"],
           ["Closed leases / referrals", `${n0(s.lease[i])} / ${n0(s.ref[i])}`, "eXp report"],
-          ["Pending units (now) · sales volume", `${n0(s.pend)} · ${usd(s.pendVol)}`, "eXp report"],
+          ["Pending units (now)", n0(s.pend), "eXp report"],
+          ["Pending volume (now)", pendVolTxt(s), `eXp Transactions export${D.asof?.exp ? ` (${D.asof.exp})` : ""}: sales price × sides (both-sides deal = 2), ${lrOn === "on" ? "incl." : "excl."} leases & referrals. Pending = InitialDASent, Initiated, CompReview, Changes_Pending_Review. Not period-based.`],
+          ["Pending GCI (now, gross)", pendGciTxt(s), `Sale + Listing Actual Commission per deal (SkySlope-style gross, not eXp GCI Sum), ${lrOn === "on" ? "incl." : "excl."} leases & referrals; deals without it are shown as missing, never estimated.`],
         ]} />
         {view !== "agent" ? (
           <ColumnSeries labels={mNames} series={[{ name: "2025 closings", values: ser(mon.mon_sisu_units, 2025) }, { name: "2026 closings", values: ser(mon.mon_sisu_units, 2026) }]} />
@@ -401,7 +413,8 @@ export default function Dashboard() {
         </Section>
       </Section>
       <Section heading="Agent scorecard" caption={`${PL[per]}; closed units and volume = working agent (sales only); GCI and company dollar ${LRL}; FUB leads and calls.`}>
-        <Table ratios={{ "Co$/unit": ["Company dollar", "Closed (working agent)"] }} columns={["Agent", "Total GCI", "Company dollar", "Agent GCI", "Closed (working agent)", "Volume (working agent)", "Co$/unit", "Leads", "Calls", { label: "Appts Set", head: <span title="Credits the FUB user who created the appointment (createdById). Matches the FUB Activity Leaderboard and the TV.">Appts Set</span> }, { label: "Appts Held", head: <span title="Credits invited FUB users (invitees), or the creator when no user is invited.">Appts Held</span> }, "Texts", "Emails", "Pending"]} rows={sortRowsBy(score.map((r: any) => { const nm = D.names[r.k] || r.k; const co = ((lrOn === "on" ? r.s.coDollar : r.s.coDollarX) ?? r.s.coDollar ?? [])[i]; const g = r.s.sGci[i]; const u = waU(r.s)[i]; const ag = agentGci(g, co, nm); return [nm, usd(g), usd(co), usd(ag), n0(u), usd(waV(r.s)[i]), u ? usd((co || 0) / u) : "—", n0(r.s.leads[i]), n0(r.s.out[i]), n0(r.s.appt_set ? r.s.appt_set[i] : r.s.appt[i]), n0(r.s.appt[i]), n0(r.s.texts[i]), n0(r.s.emails?.[i]), n0(r.s.pend)]; }), srt.score)} />
+        <Table ratios={{ "Co$/unit": ["Company dollar", "Closed (working agent)"] }} columns={["Agent", "Total GCI", "Company dollar", "Agent GCI", "Closed (working agent)", "Volume (working agent)", "Co$/unit", "Leads", "Calls", { label: "Appts Set", head: <span title="Credits the FUB user who created the appointment (createdById). Matches the FUB Activity Leaderboard and the TV.">Appts Set</span> }, { label: "Appts Held", head: <span title="Credits invited FUB users (invitees), or the creator when no user is invited.">Appts Held</span> }, "Texts", "Emails", "Pending", { label: "Pending volume", head: <span title="Open pending deals now (not period-based): sales price × credit share, same split as units. eXp Transactions export.">Pending volume</span> }, { label: "Pending GCI", head: <span title="Open pending deals now: Sale + Listing Actual Commission (gross, not eXp GCI Sum) × credit share. Deals without it show as missing.">Pending GCI</span> }]} rows={sortRowsBy(score.map((r: any) => { const nm = D.names[r.k] || r.k; const co = ((lrOn === "on" ? r.s.coDollar : r.s.coDollarX) ?? r.s.coDollar ?? [])[i]; const g = r.s.sGci[i]; const u = waU(r.s)[i]; const ag = agentGci(g, co, nm); return [nm, usd(g), usd(co), usd(ag), n0(u), usd(waV(r.s)[i]), u ? usd((co || 0) / u) : "—", n0(r.s.leads[i]), n0(r.s.out[i]), n0(r.s.appt_set ? r.s.appt_set[i] : r.s.appt[i]), n0(r.s.appt[i]), n0(r.s.texts[i]), n0(r.s.emails?.[i]), n0(r.s.pend), pendExcluded(nm) ? "—" : pendVolTxt(r.s), pendExcluded(nm) ? "—" : pendGciCell(r.s)]; }), srt.score)} />
+        <Text>{`Pending (units, volume, GCI) is the open pipeline right now, not the selected period (${D.asof?.exp ? "eXp Transactions export " + D.asof.exp : "eXp export"}; pending = InitialDASent, Initiated, CompReview, Changes_Pending_Review; ${lrOn === "on" ? "leases & referrals included" : "leases & referrals excluded"}, same toggle as GCI). Credit uses the same split as units (a deal is shared evenly across the team members on it; Deb's leader row is dropped when another member is on the file). Pending GCI = Sale + Listing Actual Commission, gross (not eXp GCI Sum); a deal with no commission in the export is labelled missing, never estimated. Jesse Jones, Kahla, TC, Test, Training Agent, Suchecki and Nyka show "—" in the pending columns (standing agent-view excludes); the team total still includes their deals.`}</Text>
         <Text>Appts Set credits the FUB user who created the appointment (createdById); that matches the FUB Activity Leaderboard and the TV. Appts Held credits invited FUB users (invitees), or the creator when no user is invited. Hover the column headers for the short definition. The totals row sums these agents, so Set or Held here can differ from the official team unique-appointment total.</Text>
         <Text>{`${WA_NOTE} The totals row sums these agents, so it will not equal the official team total: ${n0(SG(D.segs.team).sUnits[i])} closed units (${PL[per].toLowerCase()}, eXp transaction IDs, both sides = 2, ${LRL}; ${n0(D.segs.team.sUnitsX?.[i] ?? 0)} excl. leases & referrals). eXp files often sit under Deb's ID while another agent did the work, and Sisu and eXp disagree on some close dates.`}</Text>
         <Text>{`Total GCI = Sisu gross commission. Company dollar = all eXp Team Revenue on Closed deals (every agent’s team cut + 100% Deb + 100% Kevin commission lines). Agent GCI = Total GCI − Company dollar for other agents; $0 for Deb and Kevin (their commission is in company dollar). GCI and company dollar come from different systems, so Agent GCI is a working split for the room, not a paycheck figure. eXp has no agent-payout column; Sisu broker-review / royalty / transaction-fee fields are empty on 2026 closings.`}</Text>
@@ -413,7 +426,7 @@ export default function Dashboard() {
               { label: "Total GCI (Sisu gross)", value: usd(a.sGci[i]) }, { label: "Company dollar", value: usd(a.coDollar?.[i]) },
               { label: "Agent GCI", value: usd(agentGci(a.sGci[i], a.coDollar?.[i], D.names[agent])) }, { label: "Company dollar per unit", value: waU(a)[i] ? usd((a.coDollar?.[i] || 0) / waU(a)[i]) : "—" },
               { label: "Closed sales (working agent)", value: n0(waU(a)[i]) }, { label: "Closed sales volume (working agent)", value: usd(waV(a)[i]) },
-              { label: "Pending (now)", value: n0(a.pend) }, { label: "New leads", value: n0(a.leads[i]) }, { label: "Outbound calls", value: n0(a.out[i]) },
+              { label: "Pending (now)", value: n0(a.pend) }, { label: "Pending volume (now)", value: pendExcluded(D.names[agent]) ? "— (agent-view exclude)" : pendVolTxt(a) }, { label: "Pending GCI (now, gross)", value: pendExcluded(D.names[agent]) ? "— (agent-view exclude)" : pendGciTxt(a) }, { label: "New leads", value: n0(a.leads[i]) }, { label: "Outbound calls", value: n0(a.out[i]) },
               { label: "Appts Set", value: n0(a.appt_set ? a.appt_set[i] : a.appt[i]) }, { label: "Appts Held", value: n0(a.appt[i]) }, { label: "Texts (FUB)", value: n0(a.texts[i]) }, ...(a.emails ? [{ label: "Emails (FUB, 1:1 / mass)", value: `${n0(a.emails[i])} (${n0(a.emails1[i])} / ${n0(a.emailsMass[i])})` }] : [])]} />
             <Bars bars={[["Leads (FUB)", a.leads[i]], ["Appointments set (partial data)", a.sApptSet[i]], ["Appointments met (partial data)", a.sApptMet[i]], ["Signed (partial data)", a.sSigned[i]], ["Under contract", a.sUC[i]], ["Closed sales (working agent)", waU(a)[i]]].map(([l, v]: any) => ({ label: l, value: v || 0, display: n0(v) }))} emphasis="none" />
           </Grid>) : <Text>No Sisu or FUB activity recorded for this agent.</Text>; })()}

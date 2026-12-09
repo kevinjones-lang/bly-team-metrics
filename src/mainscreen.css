@@ -57,7 +57,7 @@
 .mx-ring-g { font: 14px Inter, sans-serif; fill: #8C8A84; }
 .mx-ringcell .mx-ring-l::after { content: attr(data-x); }
 .mx-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.mx-tw { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.mx-tw { overflow: auto; isolation: isolate; max-height: min(75vh, 760px); max-width: 100%; -webkit-overflow-scrolling: touch; }
 .mx-t { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .mx-t th, .mx-t td { padding: 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid #EEEAE0; }
 .mx-t th:first-child, .mx-t td:first-child { text-align: left; position: sticky; left: 0; background: #fff; }
