@@ -106,24 +106,32 @@ A manual `workflow_dispatch` with “send” checked still does nothing unless t
 
 `supabase/manual/referral-reminders-cron.sql` is an optional pg_cron schedule if you would rather run it inside Supabase. Do not run it with the placeholder secret still in the file. The GitHub workflow is enough.
 
-## 4. Google and email sign-in
+## 4. Hub sign-in
 
-Slack stays. Google and an email code are next to it. `public.is_staff()` is unchanged: `agents.user_id` must be this login, `role` must be `staff`, and `active` must be true.
+The ops hub login page sends an email magic link and a 6-digit code only. Slack and Google buttons are not on this page. Do not turn those providers off, and do not change redirect URLs, SMTP, or the sign-up toggle. Agent Training and the Your Path to $100K portal use this same Supabase project and must keep working.
 
-`link_staff_identity()` (the second SQL file) sets `user_id` only when the confirmed email matches `agents.email`, the row is already staff and active, and `user_id` is empty or already this person. It will not replace a different login.
+`public.is_staff()` is unchanged: `agents.user_id` must be this login, `role` must be `staff`, and `active` must be true. A session created earlier with Slack or Google keeps working until it expires. This page does not sign those sessions out.
+
+Before a link is sent, the page calls `public.hub_email_can_request_link(email)`. That returns true only when the address matches an active staff row. Anything else shows a message that the email is not on the access list and to ask Kevin. No email is sent. When the check returns true, the magic-link request sets `shouldCreateUser` to true, so Supabase creates an auth user only for an address already on the staff list.
+
+`supabase/migrations/20261211171833_hub_email_can_request_link.sql` is applied on Agent Advantage Academy.
+
+`link_staff_identity()` sets `user_id` only when the confirmed email matches `agents.email`, the row is already staff and active, and `user_id` is empty or already this person. It will not replace a different login.
+
+The Authentication settings below are already shared with the other apps. Leave them as they are.
 
 In Supabase, Authentication:
 
-- Site URL: `https://kevinjones-lang.github.io/bly-team-metrics/`
-- Redirect URLs, add each of these:
+- Site URL is `https://kevinjones-lang.github.io/bly-team-metrics/`
+- Redirect URLs already include:
   - `https://kevinjones-lang.github.io/bly-team-metrics/`
   - `https://kevinjones-lang.github.io/bly-team-metrics`
   - `http://localhost:5173/bly-team-metrics/`
   - `http://localhost:5173/bly-team-metrics`
 
-Google provider:
+Google provider (leave this in place for the other apps):
 
-- Create a Google Cloud OAuth client, type Web application.
+- The Google Cloud OAuth client is a Web application.
 - Authorized JavaScript origins: `https://kevinjones-lang.github.io` and `http://localhost:5173`
 - Authorized redirect URI: `https://yogqaxctqlzzzziyplzl.supabase.co/auth/v1/callback`
 - Put the Google client ID and client secret in the Supabase Google provider page. Do not put them in this repo.
@@ -131,9 +139,9 @@ Google provider:
 
 Email code:
 
-- Email provider stays enabled.
-- Edit the Magic Link email template so it contains both `{{ .ConfirmationURL }}` and `{{ .Token }}`. Outlook can open the link before the person does. The 6-digit code still works. The sign-in card has a box for that code.
-- The address they type has to be the email on their staff row (the same one Slack uses if that login is already linked).
+- Email provider stays enabled. Do not change it from this hub.
+- The Magic Link email template should contain both `{{ .ConfirmationURL }}` and `{{ .Token }}`. Outlook can open the link before the person does. The 6-digit code still works. The sign-in card has a box for that code.
+- The address they type has to be the email on an active staff row. The hub checks that before it asks Supabase to send anything.
 
 No new Vite secret is required for Google or email.
 

@@ -8,6 +8,7 @@ import {
   type ReminderRow, type StaffContact,
 } from "../supabase/functions/referral-reminders/logic.ts";
 import { expShortlistFromDirectory, parseExpDirectory, rankExpAgents, stubExpShortlist } from "../supabase/functions/referral-agents/expShortlist.ts";
+import { NOT_ON_LIST, staffLinkGate } from "../src/auth/staffLink.ts";
 
 const when = new Date("2026-10-29T18:00:00Z");
 const plan = planWriteback({
@@ -172,9 +173,20 @@ const handoff = readFileSync(new URL("../src/referrals/Handoff.tsx", import.meta
 assert.equal(handoff.includes("mailto:"), false);
 assert.ok(handoff.includes("microsoftConfigured() ? await createStaffDraft(input) : await createOutlookDraft(input)"));
 const signIn = readFileSync(new URL("../src/auth/SignIn.tsx", import.meta.url), "utf8");
-assert.ok(signIn.includes("slack_oidc"));
-assert.ok(signIn.includes("google"));
+assert.equal(signIn.includes("slack_oidc"), false);
+assert.equal(signIn.includes("signInWithOAuth"), false);
+assert.equal(signIn.includes("Sign in with Slack"), false);
+assert.equal(signIn.includes("Sign in with Google"), false);
+assert.ok(signIn.includes("hub_email_can_request_link"));
+assert.ok(signIn.includes("shouldCreateUser: true"));
 assert.ok(signIn.includes("signInWithOtp"));
 assert.ok(signIn.includes("verifyOtp"));
+assert.equal(staffLinkGate(true, false), "allow");
+assert.equal(staffLinkGate(false, false), "deny");
+assert.equal(staffLinkGate(null, false), "deny");
+assert.equal(staffLinkGate("true", false), "deny");
+assert.equal(staffLinkGate(true, true), "error");
+assert.ok(NOT_ON_LIST.includes("not on the access list"));
+assert.ok(NOT_ON_LIST.includes("Ask Kevin"));
 
 console.log("referral follow-up ok");

@@ -2,7 +2,7 @@
 
 Staff-only dashboard for The Bly Team (eXp Realty). Static Vite + React site on GitHub Pages. **This repo contains code only — no metrics data.**
 
-- **Auth:** Supabase Auth on the Agent Advantage Academy project. Sign-in is Slack (OIDC), Google, or an email code. After sign-in the app calls `public.is_staff()` (`public.agents.user_id = auth.uid()`, `role = 'staff'`, and `active`). Anyone who isn't staff sees "Access restricted". Google and email can attach to an unclaimed staff row only when the confirmed email matches `public.agents.email`. See `docs/referral-hub-owner-setup.md`.
+- **Auth:** Supabase Auth on the Agent Advantage Academy project. The ops hub sign-in page offers an email magic link and a 6-digit code only. Slack and Google stay enabled on that shared project for the other apps, and a session from those providers keeps working here until it expires. After sign-in the app calls `public.is_staff()` (`public.agents.user_id = auth.uid()`, `role = 'staff'`, and `active`). Anyone who isn't staff sees "Access restricted". Before a link is sent, `public.hub_email_can_request_link` must return true for that address (active staff only). Only then does the request set `shouldCreateUser` to true, so an account is created only for someone already on the staff list. That function is applied on Agent Advantage Academy. An unclaimed staff row can still attach when the confirmed email matches `public.agents.email`. See `docs/referral-hub-owner-setup.md`.
 - **Data:** the daily pipeline upserts one JSON payload per day into `public.metrics_snapshots(snap_date, payload jsonb)` with the service-role key.
   - RLS is enabled and forced.
   - `anon` has no grant.
@@ -14,7 +14,7 @@ Staff-only dashboard for The Bly Team (eXp Realty). Static Vite + React site on 
 
 ## Referral Hub
 
-Out-of-area referral workspace for staff, inside this site (Slack sign-in, same `is_staff()` gate). It is one sidebar item and one tile on the ops hub. The ops hub stays a tile launcher.
+Out-of-area referral workspace for staff, inside this site (email sign-in, same `is_staff()` gate). It is one sidebar item and one tile on the ops hub. The ops hub stays a tile launcher.
 
 | Route | What |
 | --- | --- |
@@ -58,7 +58,7 @@ supabase secrets set AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_CLIENT_SECRET
 
 **Cc addresses.** Not a secret. Defaults are `Kevin.Jones@AgentBly.com` and `Deb@AgentBly.com`. Set the optional GitHub Actions secret `VITE_REFERRAL_CC` to a comma-separated list to override them at build time. An empty value keeps the defaults.
 
-**Follow Up Boss.** Optional prefill, and a write-back when someone clicks I sent it. Deploy `supabase/functions/referral-fub` and set the Supabase Edge Function secret `FUB_API_KEY` (Follow Up Boss API key). Do not put that key in Vite, `VITE_*`, or this repo. Without the secret the form still saves; lookup returns a clear message. Write-back stays a dry run until `FUB_WRITEBACK_ENABLED` is exactly `true`. It adds the tag `Out-of-Area Referral`, sets the stage to `Lead`, and adds a note on that existing person. It does not create or merge contacts. Apply `supabase/migrations/20261029160000_referral_fub_reminders.sql` before turning write-back on. Google and email sign-in are on the same gate; the provider setup is in `docs/referral-hub-owner-setup.md`.
+**Follow Up Boss.** Optional prefill, and a write-back when someone clicks I sent it. Deploy `supabase/functions/referral-fub` and set the Supabase Edge Function secret `FUB_API_KEY` (Follow Up Boss API key). Do not put that key in Vite, `VITE_*`, or this repo. Without the secret the form still saves; lookup returns a clear message. Write-back stays a dry run until `FUB_WRITEBACK_ENABLED` is exactly `true`. It adds the tag `Out-of-Area Referral`, sets the stage to `Lead`, and adds a note on that existing person. It does not create or merge contacts. Apply `supabase/migrations/20261029160000_referral_fub_reminders.sql` before turning write-back on. Hub sign-in is the email link and code on the same staff gate. Leave the shared Slack and Google providers as they are. Setup is in `docs/referral-hub-owner-setup.md`.
 
 **Agent options.** On a referral that has a location, the detail page asks the `referral-agents` Edge Function for Fast Forward Movement agents near that place. The function reads a cached copy of the public FFM Google My Map (`mid=1JtTrRiy5GKmzXhCLsLwTaFG4GfR2W51c`, file `supabase/functions/referral-agents/ffm-agents.json`). Pins in the KML are used when the map has them; otherwise the agent’s primary ZIP is a GeoNames centroid ([geonames.org](https://www.geonames.org/), CC-BY 4.0). The referral location is geocoded with no API key: a ZIP uses Zippopotam; a city tries Nominatim, then the Open-Meteo geocoding API, then Photon. Nominatim often does not answer from Supabase Edge, and a failure there used to return no cards. The later geocoders still place the city. US and Canadian hits are preferred, including the state in the location text.
 

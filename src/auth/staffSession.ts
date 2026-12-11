@@ -2,7 +2,7 @@ import { supabase } from "../sb";
 
 export type StaffGate = "staff" | "restricted" | "error";
 
-/** Staff stay on is_staff(). Google and email can claim an unclaimed staff row with the same confirmed email. */
+/** Staff stay on is_staff(). An unclaimed active staff row can still attach when the confirmed email matches. Earlier Slack or Google sessions keep working until they expire. */
 export async function resolveStaff(): Promise<StaffGate> {
   const first = await supabase.rpc("is_staff");
   if (first.error) return "error";
