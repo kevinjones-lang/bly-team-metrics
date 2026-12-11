@@ -7,7 +7,7 @@ import { restoreHash } from "./agent";
 import SignIn from "./auth/SignIn";
 import { resolveStaff } from "./auth/staffSession";
 
-restoreHash(); // land where you left off (new tab, back button, Slack sign-in redirect)
+restoreHash(); // land where you left off (new tab, back button, sign-in redirect)
 
 const SITE = window.location.origin + import.meta.env.BASE_URL;
 
@@ -89,7 +89,7 @@ export default function App() {
         {state === "restricted" ? (
           <div className="gatecard">
             <h1 className="serif">Access restricted</h1><p className="rule" />
-            <p>{`Signed in as ${session?.user.email ?? "unknown"}. This dashboard is limited to Bly Team admins. Slack, Google, and email use that same staff list. Ask Kevin if you need access.`}</p>
+            <p>{`Signed in as ${session?.user.email ?? "unknown"}. This dashboard is limited to Bly Team admins. Ask Kevin if you need access.`}</p>
             <button className="ghost dark" onClick={signOut}>Sign out</button>
           </div>) : null}
         {state === "error" ? <div className="gatecard"><h1 className="serif">Something went wrong</h1><p className="rule" /><p>Could not confirm staff access. Try signing out and in again.</p><button className="ghost dark" onClick={signOut}>Sign out</button></div> : null}
