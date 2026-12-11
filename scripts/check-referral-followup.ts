@@ -178,7 +178,7 @@ assert.equal(signIn.includes("signInWithOAuth"), false);
 assert.equal(signIn.includes("Sign in with Slack"), false);
 assert.equal(signIn.includes("Sign in with Google"), false);
 assert.ok(signIn.includes("hub_email_can_request_link"));
-assert.ok(signIn.includes("shouldCreateUser: false"));
+assert.ok(signIn.includes("shouldCreateUser: true"));
 assert.ok(signIn.includes("signInWithOtp"));
 assert.ok(signIn.includes("verifyOtp"));
 assert.equal(staffLinkGate(true, false), "allow");

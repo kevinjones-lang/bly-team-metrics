@@ -112,9 +112,9 @@ The ops hub login page sends an email magic link and a 6-digit code only. Slack 
 
 `public.is_staff()` is unchanged: `agents.user_id` must be this login, `role` must be `staff`, and `active` must be true. A session created earlier with Slack or Google keeps working until it expires. This page does not sign those sessions out.
 
-Before a link is sent, the page calls `public.hub_email_can_request_link(email)`. That returns true only when the address matches an active staff row. Anything else shows a message that the email is not on the access list and to ask Kevin. No email is sent. The magic-link request sets `shouldCreateUser` to false, so this page does not create auth users. A staff address still needs an existing auth user (from an earlier sign-in or an invite created outside this hub) before Supabase will send the message.
+Before a link is sent, the page calls `public.hub_email_can_request_link(email)`. That returns true only when the address matches an active staff row. Anything else shows a message that the email is not on the access list and to ask Kevin. No email is sent. When the check returns true, the magic-link request sets `shouldCreateUser` to true, so Supabase creates an auth user only for an address already on the staff list.
 
-Apply `supabase/migrations/20261211171833_hub_email_can_request_link.sql` once on Agent Advantage Academy. The pull request does not apply it. Until it is applied, the hub refuses to send a link.
+`supabase/migrations/20261211171833_hub_email_can_request_link.sql` is applied on Agent Advantage Academy.
 
 `link_staff_identity()` sets `user_id` only when the confirmed email matches `agents.email`, the row is already staff and active, and `user_id` is empty or already this person. It will not replace a different login.
 

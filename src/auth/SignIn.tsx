@@ -52,7 +52,7 @@ export default function SignIn(props: { redirectTo: string }) {
     saveReturn();
     const { error } = await supabase.auth.signInWithOtp({
       email: address,
-      options: { emailRedirectTo: props.redirectTo, shouldCreateUser: false },
+      options: { emailRedirectTo: props.redirectTo, shouldCreateUser: true },
     });
     setBusy(false);
     if (error) {
