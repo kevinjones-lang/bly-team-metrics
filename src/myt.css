@@ -107,3 +107,13 @@
 .myt-mlsy { font-size: 9px; font-weight: 600; color: #8C6D2E; letter-spacing: .04em; }
 tr.myt-mlsrow td, tr.myt-mlsrow th { background: #FAF8F2; }
 .myt-mlsnone { text-align: left !important; color: #6B6B6B; font-size: 12px; }
+
+.myt-charts { display: flex; gap: 14px; align-items: flex-start; flex: 0 0 auto; }
+.myt-ybars { margin: 0; width: 300px; max-width: 46vw; }
+.myt-ybars svg { width: 100%; height: 56px; display: block; border-bottom: 1px solid var(--line); }
+.myt-ybars figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.myt-ybars figcaption i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; vertical-align: middle; }
+.myt-mlsy { display: block; white-space: nowrap; }
+.myt-mlsband { margin: 0 0 12px; padding: 8px 12px; background: #FAF8F2; border-left: 3px solid #C0A062; font-size: 13px; color: #4A4A4A; }
+@media (max-width: 760px) { .myt-charts { flex-direction: column; } .myt-ybars { width: 100%; max-width: none; } }
+  .myt-print .myt-ybars { width: 170px; } .myt-print .myt-ybars svg { height: 34px; }

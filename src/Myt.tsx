@@ -86,6 +86,24 @@ function Spark({ rows, years, cur }: { rows: (number | null)[][]; years: number[
   );
 }
 
+/** Year totals 2000 -> report year (Kevin 2026-12-15): MLS years in gold, live years in blue, the report year marked YTD when partial. Only for metrics with MLS history in this scope. */
+function YearBars({ rows, D, ry, rep, avg }: { rows: { y: number; tot: number | null }[]; D: any; ry: number; rep: number; avg: boolean }) {
+  const W = 300, H = 64, P = 2;
+  const pts = rows.filter((r) => r.y <= ry);
+  const vals = pts.map((r) => r.tot).filter((x): x is number => x !== null);
+  if (!vals.length) return null;
+  const hi = Math.max(...vals) || 1, bw = (W - 2 * P) / pts.length;
+  const partial = ry === D.cur[0] && rep === D.cur[1];
+  return (
+    <figure className="myt-ybars" aria-label={"Year " + (avg ? "values" : "totals") + " " + pts[0].y + " to " + ry + "; gold = MLS, Deb's MLS ID only; blue = live tracker"}>
+      <svg viewBox={"0 0 " + W + " " + H} preserveAspectRatio="none" role="img">
+        {pts.map((r, i) => r.tot === null ? null : <rect key={r.y} x={P + i * bw + 0.5} width={Math.max(bw - 1, 1)} y={H - P - (r.tot / hi) * (H - 2 * P)} height={(r.tot / hi) * (H - 2 * P)} fill={isMlsY(D, r.y) ? "#C0A062" : r.y === ry && partial ? "#8FB3D9" : "#00519B"}><title>{r.y + (isMlsY(D, r.y) ? " (MLS, Deb's MLS ID only)" : "") + (r.y === ry && partial ? " YTD" : "")}</title></rect>)}
+      </svg>
+      <figcaption><span>{pts[0].y}</span><span><i style={{ background: "#C0A062" }} />MLS, Deb's ID</span><span><i style={{ background: "#00519B" }} />Live</span><span>{ry}{partial ? " YTD" : ""}</span></figcaption>
+    </figure>
+  );
+}
+
 /** MLS years (2000-2018) only for metrics/scopes that have MLS data; elsewhere they collapse to one "no MLS source" line. */
 const isMlsY = (D: any, y: number) => !!(D.src_years && D.src_years[String(y)]);
 const hasMls = (m: Metric, E: any, D: any) => !!(E.mlsScope && D.mls_keys && (m.num ? D.mls_keys.includes(m.num) && D.mls_keys.includes(m.den) : D.mls_keys.includes(m.k)));
@@ -131,15 +149,15 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
           <p className="myt-src">{missing ? <><b>Missing source.</b> {m.why || "No data for this scope."}</> : m.src}</p>
           {m.tag ? <p className="myt-tags"><span className={"myt-tag " + (m.tag === "Tracker" ? "t" : m.tag === "Bly sheet" ? "s" : m.tag === "Recruiting sheet" ? "r" : "b")}>Source: {m.tag}</span>{m.conflict ? <span className="myt-tag c">Sheet differs &gt;5% (see list above)</span> : null}</p> : null}
         </div>
-        {!missing ? <Spark rows={rows.map((r) => r.months)} years={years} cur={ry} /> : null}
+        {!missing ? <div className="myt-charts">{mlsOn ? <YearBars rows={rows} D={D} ry={ry} rep={rep} avg={!!isAvg} /> : null}<Spark rows={rows.map((r) => r.months)} years={years} cur={ry} /></div> : null}
       </header>
       <div className="myt-scroll" tabIndex={0} role="region" aria-label={m.label + " by year and month"}>
         <table className="myt-table">
           <thead><tr><th className="yr" {...head(0)}>Year{mark(0)}</th>{MON.map((x, i) => <th key={x} className={i === mi ? "sel" : ""} {...head(i + 1)}>{x}{mark(i + 1)}</th>)}
             <th className="tot" {...head(13)}>{isAvg ? (m.agg === "last" ? "Dec / last" : "Year") : "Total"}{mark(13)}</th><th className="chg" {...head(14)}>MOM %{mark(14)}<small>{MON[mi]}</small></th><th className="chg" {...head(15)}>YOY %{mark(15)}<small>{MON[mi]}</small></th><th className="chg" {...head(16)}>YTD %{mark(16)}<small>Jan–{MON[mi]}</small></th></tr></thead>
-          <tbody>{!mlsOn && D.liveYear0 && D.years[0] < D.liveYear0 ? <tr className="myt-mlsrow"><th className="yr">{D.years[0]}–{D.liveYear0 - 1}<small className="myt-mlsy"> MLS</small></th><td colSpan={16} className="myt-mlsnone">No MLS source for this metric{m.fmt === "$" ? " (no GCI or dollar data in MLS)" : ""}: blank, not zero.</td></tr> : null}
+          <tbody>{!mlsOn && E.mlsScope && D.liveYear0 && D.years[0] < D.liveYear0 ? <tr className="myt-mlsrow"><th className="yr">{D.years[0]}–{D.liveYear0 - 1}<small className="myt-mlsy"> MLS</small></th><td colSpan={16} className="myt-mlsnone">No MLS source for this metric{m.fmt === "$" ? " (no GCI or dollar data in MLS)" : ""}: blank, not zero.</td></tr> : null}
             {order.map((j) => rows[j]).map((r) => (
-            <tr key={r.y} className={(r.y === ry ? "cur" : "") + (D.src_years && D.src_years[String(r.y)] ? " myt-mlsrow" : "")}><th className="yr">{r.y}{D.src_years && D.src_years[String(r.y)] ? <small className="myt-mlsy" title={D.src_years[String(r.y)]}> MLS</small> : null}</th>
+            <tr key={r.y} className={(r.y === ry ? "cur" : "") + (D.src_years && D.src_years[String(r.y)] ? " myt-mlsrow" : "")}><th className="yr">{r.y}{D.src_years && D.src_years[String(r.y)] ? <small className="myt-mlsy" title={D.src_years[String(r.y)]}>MLS · Deb's ID</small> : null}</th>
               {r.months.map((x, i) => <td key={i} className={i === mi ? "sel" : ""}>{fmt(x, m.fmt)}</td>)}
               <td className="tot">{fmt(r.tot, m.fmt)}{m.flag && m.flag[String(r.y)] ? <sup className="myt-flag" title={m.flag[String(r.y)]}>*</sup> : null}</td><td className={"chg " + sign(r.mom)}>{r.mom}</td><td className={"chg " + sign(r.yoy)}>{r.yoy}</td><td className={"chg " + sign(r.ytdp)}>{r.ytdp}</td></tr>))}
           </tbody>
@@ -170,7 +188,7 @@ function Report({ D, scope, v, rep, ry, groups, sel }: { D: any; scope: string; 
         </div>
       </div>
       {Object.entries(byG).map(([g, list]) => (
-        <div key={g} className="myt-group"><h2 className="myt-gh serif">{g}</h2>{list.map((m) => <MetricTable key={m.k} m={m} E={E} D={D} rep={rep} ry={ry} />)}</div>))}
+        <div key={g} className="myt-group"><h2 className="myt-gh serif">{g}</h2>{E.mlsScope && list.some((m) => hasMls(m, E, D)) ? <p className="myt-mlsband"><b>2000–{D.liveYear0 - 1}: MLS, Deb's MLS ID only</b> (gold rows and bars; HAR sold export, a both-sides deal = 2 sides, rentals = sides only). Live tracker from {D.liveYear0}. Metrics with no MLS source (listings taken, GCI, per-agent) stay blank for those years, not $0.</p> : null}{list.map((m) => <MetricTable key={m.k} m={m} E={E} D={D} rep={rep} ry={ry} />)}</div>))}
     </div>
   );
 }
@@ -253,7 +271,8 @@ export default function Myt({ data, lrOn = true, agent, setAgent, agentList }: {
   }, []);
   if (!D) return <div className="section"><h2 className="serif">Multi-Year Trends</h2><p className="caption">Multi-year data is not in this snapshot yet. It is added by the next daily pipeline run.</p></div>;
   const opts: string[] = [];
-  for (let y = D.cur[0]; y >= D.years[0]; y--) for (let m = 12; m >= 1; m--) if (y < D.cur[0] || m <= D.cur[1]) opts.push(`${y}-${String(m).padStart(2, "0")}`);
+  const y0 = D.mls && D.mls.scopes && D.mls.scopes[scope] ? D.years[0] : (D.liveYear0 ?? D.years[0]);
+  for (let y = D.cur[0]; y >= y0; y--) for (let m = 12; m >= 1; m--) if (y < D.cur[0] || m <= D.cur[1]) opts.push(`${y}-${String(m).padStart(2, "0")}`);
   const ry = +ym.slice(0, 4), rep = +ym.slice(5, 7);
   const scopes = ["team", ...Object.keys(D.scopes).filter((s) => s !== "team" && !/^(jesse jones|ralph\b)/i.test(s.trim()) && (!agentList || agentList.some((a) => lkey(a) === lkey(s))))];
   if (agent && !aScope) return <div className="section"><h2 className="serif">Multi-Year Trends · {agent}</h2><p className="caption">— No Multi-Year Trends rows for this agent in this snapshot.</p></div>;
