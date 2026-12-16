@@ -93,6 +93,7 @@ function Body({ P }: { P: any }) {
           <td>{exactN(r.sales_sides)}</td><td>{exactN(r.list_sides)}</td><td>{exactN(r.buy_sides)}</td><td>{exactUsd(r.sales_volume)}</td><td>{exactUsd(r.list_volume)}</td><td>{exactUsd(r.buy_volume)}</td><td>{cell(r.avg_price, exactUsd)}</td><td>{exactN(r.rental_sides)}</td><td>{exactN(r.sales_deals)}</td><td>{exactN(r.both_side_deals)}</td></>}</tr>)}</tbody></table></div>
     <p className="mx-note">* Rentals sides: Property Type Rental only; rent is not volume, so no rental volume. "Deals (each once)" and "Both-sides deals" are reference columns; every sides and volume column counts a both-sides deal as 2 sides with its price on each side.{gaps.length ? " Years with no records (" + gaps.join(", ") + ") are shown as — rather than 0." : ""}</p>
     <div className="hx-foot"><p><b>Office names merged.</b> {P.office_names_merged.map((m: any) => m.office_id + " → " + m.canonical + " (" + m.spellings_merged.map((s: any) => "\"" + s.as_written + "\" ×" + s.rows).join(", ") + ")").join("; ")}.</p>
+      {P.manual_adds?.length ? <p><b>Manual adds (your call, not shown on you in MLS).</b> {P.manual_adds.map((m: any) => dfmt(m.close_date) + ": one " + m.side + " side, " + m.property_type + ", " + exactUsd(m.close_price) + ", " + (offices.find((o) => o.id === m.office_id)?.name ?? m.office_id) + " (" + m.note + ")").join("; ")}.</p> : null}
       <p><b>Source.</b> {P.source} Built {P.generated}. Aggregates only: no addresses, MLS numbers or clients.</p></div>
   </>);
 }
