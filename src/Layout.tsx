@@ -1,10 +1,11 @@
 import "./fubaudit.css";
 import { useEffect, useState, type ReactNode } from "react";
-import { NAV } from "./nav";
+import { NAV, KEVIN_NAV } from "./nav";
+import { useIsKevin } from "./KevinMls";
 import { AgentProvider, AgentSelect, useAgent, isExcluded, norm, saveScroll, restoreScroll, rememberHash } from "./agent";
 import { mergeStaffAgents } from "./referrals/logic.ts";
 
-const routeOf = () => { const id = window.location.hash.replace(/^#\/?/, "").split(/[/?]/)[0]; return NAV.some((n) => n.id === id) ? id : NAV[0].id; };
+const routeOf = () => { const id = window.location.hash.replace(/^#\/?/, "").split(/[/?]/)[0]; return NAV.some((n) => n.id === id) || id === KEVIN_NAV.id ? id : NAV[0].id; };
 export function useRoute() {
   const [r, setR] = useState(routeOf());
   useEffect(() => {
@@ -27,7 +28,9 @@ function Inner({ right, payload, asOf, metricsPending }: { right?: ReactNode; pa
   const { agent, href } = useAgent();
   const route = useRoute();
   const [open, setOpen] = useState(false);
-  const item = NAV.find((n) => n.id === route)!;
+  const isKevin = useIsKevin(); // server-checked (public.is_kevin()); the nav item and page exist only for Kevin
+  const items = isKevin ? [...NAV, KEVIN_NAV] : NAV;
+  const item = items.find((n) => n.id === route) ?? NAV[0];
   useEffect(() => setOpen(false), [route]);
   useEffect(() => { // per-route scroll memory: save while scrolling and on leave, restore on load
     restoreScroll(); let t = 0; const onS = () => { clearTimeout(t); t = window.setTimeout(saveScroll, 150); };
@@ -46,7 +49,7 @@ function Inner({ right, payload, asOf, metricsPending }: { right?: ReactNode; pa
       <div className="appbody">
         <nav className="sidebar" aria-label="Sections">
           <div className="sidehead serif">Workspace</div>
-          {NAV.map((n) => (
+          {items.map((n) => (
             <a key={n.id} onClick={saveScroll} href={href("#/" + n.id)} className={"navitem" + (n.id === route ? " active" : "")} aria-current={n.id === route ? "page" : undefined}>
               <span className="navlabel">{n.label}</span>{n.hint ? <span className="navhint">{n.hint}</span> : null}
             </a>))}

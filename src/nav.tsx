@@ -9,6 +9,7 @@ import Myt from "./Myt";
 import History, { TrendReport } from "./History";
 import Budget from "./Budget";
 import Hub from "./Hub";
+import KevinMls from "./KevinMls";
 import Listings from "./listings/Listings";
 import Referrals from "./referrals/Referrals";
 import { useAgent, TeamOnly } from "./agent";
@@ -31,6 +32,8 @@ function SnapshotMissing({ title }: { title: string }) {
 
 /** Sidebar entries. Add a new component by appending one object; hash route = #/<id>. */
 export type NavItem = { id: string; label: string; hint?: string; render: (payload: any) => ReactNode };
+/** Kevin-only (not in NAV, so it is never listed for anyone else): Layout adds it only when the server says is_kevin(). The data itself is behind RLS. */
+export const KEVIN_NAV: NavItem = { id: "kevin-mls", label: "Kevin · My MLS History", hint: "Private: your pre-Bly MLS, by brokerage", render: () => <KevinMls /> };
 export const NAV: NavItem[] = [
   { id: "hub", label: "Ops Hub", hint: "All sites & apps", render: () => <Hub /> },
   { id: "referrals", label: "Referral Hub", hint: "Out-of-area handoffs", render: () => <Referrals /> },
