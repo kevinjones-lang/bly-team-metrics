@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Session } from "@supabase/supabase-js";
 import { supabase } from "./sb";
 import { setData } from "./Dashboard";
+import { setHistorySource } from "./historyData";
 import Layout from "./Layout";
 import { restoreHash } from "./agent";
 import SignIn from "./auth/SignIn";
@@ -60,7 +61,7 @@ export default function App() {
         const { data, error } = await supabase.from("metrics_snapshots").select("snap_date,payload").order("snap_date", { ascending: false }).limit(1);
         if (cancel) return;
         if (error || !data?.length) { setMetricsPending(false); return; }
-        setData(data[0].payload); setPayload(data[0].payload); setAsOf(data[0].snap_date); setMetricsPending(false);
+        setData(data[0].payload); setHistorySource(data[0].payload); setPayload(data[0].payload); setAsOf(data[0].snap_date); setMetricsPending(false);
       } catch { if (!cancel) setMetricsPending(false); }
     })();
     return () => { cancel = true; };

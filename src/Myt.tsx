@@ -290,6 +290,7 @@ export default function Myt({ data, lrOn = true, agent, setAgent, agentList }: {
     <div className="myt">
       <div className="section myt-controls">
         <h2 className="serif">Multi-Year Trends</h2>
+        <p className="caption">Before {D.years[0]}: <a href="#/history">History</a> (MLS, 2000 on) and the <a href="#/history-report">multi-year trend report</a>.</p>
         <p className="caption">One table per metric, a row for each year since {D.years[0]} (as far back as Sisu goes), Jan–Dec, the year total, and MOM, YOY and YTD change for the report month. A dash (—) means no source covers that month. It is not a zero. Leases and referrals follow the global toggle in Filters. Each table is tagged with its source: Tracker (Sisu, FUB, eXp file, P&amp;L), Recruiting sheet (By The Numbers, snapshot {D.asof?.recruiting}), Bly sheet (Bly Team Metrics Tracker, snapshot {D.asof?.sheet}), or a combination. Tracker numbers win wherever they cover the same month; for recruiting, the recruiting sheet wins over the Bly sheet; the Bly sheet fills the rest. Recruiting tables show counts only.</p>
         <div className="myt-ctl">
           <label>Scope<select value={scope} onChange={(e) => { const x = e.target.value; if (setAgent) setAgent(x === "team" ? null : (agentList ?? []).find((a) => lkey(a) === lkey(x)) ?? null); else setScope(x); }}>{scopes.map((s) => <option key={s} value={s}>{s === "team" ? "The Bly Team (company)" : s}</option>)}</select></label>

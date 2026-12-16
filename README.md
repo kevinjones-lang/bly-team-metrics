@@ -102,3 +102,9 @@ node --experimental-strip-types scripts/check-referral-followup.ts
 ```
 
 Migration `supabase/migrations/20261028194500_referral_outlook_draft.sql` adds `fub_owner`, `receiving_agent_phone`, `receiving_brokerage`, `outlook_draft_at`, and `outlook_draft_web_link`, and logs a `draft_created` event. It is already applied on Agent Advantage Academy. Do not run it a second time there.
+
+## History tab, Trend Report and Team-view year-over-year chart (2026-12-15)
+- Sidebar: **History** (#/history) and **Trend Report** (#/history-report); the Team Metrics Snapshot tab ends with a "Year over year, 2000 to today" card. Code: src/History.tsx, src/historyData.ts, src/history.css.
+- Data (Supabase payload, staff-only, aggregates only): \`payload.history\` = HAR MLS sold export by year, Deb Bly's MLS ID only, years BEFORE the live cutover (Jan 2019). Built by /workspace/metrics/history/build_history.py -> history/site_payload.json; /workspace/metrics/upload_supabase.py merges it into every daily snapshot, so the daily refresh keeps the tab. Live years come from \`payload.myt\` (tracker, "x" = sales without leases/referrals); each year uses exactly one source.
+- Sides: list + buy (MLS both-sides deal = 2 sides). Rentals are a separate series (MLS: Property Type Rental, sides only; live: tracker leases and referrals). No GCI before 2019 (none in MLS data). The raw CSVs stay in /workspace/metrics/history/raw (never in this repo).
+- To rebuild: python3 /workspace/metrics/history/build_history.py && python3 /workspace/metrics/history/verify_history.py

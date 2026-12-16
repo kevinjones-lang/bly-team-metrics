@@ -19,6 +19,8 @@ export const HUB_TILES: Tile[] = [
   { id: "team", label: "Team Metrics", hint: "Production, leads, P&L", group: "Metrics", route: "team" },
   { id: "budget", label: "Budget vs Actual", hint: "2027 budget vs P&L actuals", group: "Metrics", route: "budget" },
   { id: "myt", label: "Multi-Year Trends", hint: "Year × month tables", group: "Metrics", route: "myt" },
+  { id: "history", label: "History", hint: "MLS + live production, 2000 to today", group: "Metrics", route: "history" },
+  { id: "history-report", label: "Trend Report", hint: "Multi-year trends, 2000 to today", group: "Metrics", route: "history-report" },
   { id: "fub-audit", label: "FUB Audit", hint: "Follow Up Boss health", group: "Metrics", route: "fub-audit" },
   { id: "fello", label: "Fello", hint: "Felix AI to closing", group: "Metrics", route: "fello" },
   { id: "zillow", label: "Zillow Preferred", hint: "Tableau mirror · ratings & coaching", group: "Metrics", route: "zillow" },

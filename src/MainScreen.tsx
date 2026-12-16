@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import "./mainscreen.css";
 import { usePersist } from "./agent";
 import { Table } from "./kit";
+import { YoYCard } from "./History";
 
 const C = { charcoal: "#12151C", ink: "#1A1A1A", ivory: "#F3F1EB", blue: "#00519B", gold: "#C0A062", grey: "#8C8A84", line: "#D6D0C2" };
 const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -80,6 +81,7 @@ function Snapshot({ d, v }: { d: any; v: string }) {
       {d.goals || d.agent ? <><LineChart title="Closed Volume" s={tot2(d.vol[v])} d={d} cum={mode === "a"} money goal={d.goals ? d.goals.monthly.volume : d.agoal?.volume ? d.agoal.volume / 12 : null} goalNote={d.agent ? "no agent goal in data" : undefined} />
         <LineChart title="Closed GCI (gross)" s={tot2(d.gci[v])} d={d} cum={mode === "a"} money goal={d.goals ? d.goals.monthly.gci : d.agoal?.gci ? d.agoal.gci / 12 : null} goalNote={d.agent ? "no agent goal in data" : undefined} /></> : null}
       {charts.map(([t, s]) => <LineChart key={t} title={t} s={s} d={d} cum={mode === "a"} goalNote={d.goals ? `no ${d.goals.year} unit goal in plan` : d.agent ? "no agent goal in data" : undefined} />)}</div>
+    {d.agent ? null : <YoYCard />}
     <p className="mx-note">Appointments set/met in Sisu are only sparsely dated before 2026, and Sisu activity (conversations = Sisu "contacts") was barely logged from Oct 2024 to Jul 2026; those months show as gaps, not zeros.</p>
   </div>);
 }
