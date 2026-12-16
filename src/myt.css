@@ -117,3 +117,13 @@ tr.myt-mlsrow td, tr.myt-mlsrow th { background: #FAF8F2; }
 .myt-mlsband { margin: 0 0 12px; padding: 8px 12px; background: #FAF8F2; border-left: 3px solid #C0A062; font-size: 13px; color: #4A4A4A; }
 @media (max-width: 760px) { .myt-charts { flex-direction: column; } .myt-ybars { width: 100%; max-width: none; } }
   .myt-print .myt-ybars { width: 170px; } .myt-print .myt-ybars svg { height: 34px; }
+
+/* 10 years at a time (Kevin 2026-12-15): the table block scrolls; headings and the year column stay put. Rows share one height so 10 always fit. */
+.myt-scroll.myt-vscroll { overflow-y: auto; overscroll-behavior: contain; }
+.myt-vscroll .myt-table thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--line); }
+.myt-vscroll .myt-table thead th.yr { z-index: 3; box-shadow: inset 0 -1px 0 var(--line), 1px 0 0 var(--line); }
+.myt-table tbody th, .myt-table tbody td { height: 46px; }
+.myt-table tbody .myt-mlsy { line-height: 1.15; } /* border-box: every year row the same height (MLS rows carry a 2nd line) */
+.myt-vscroll .myt-table thead th.sel { background: linear-gradient(rgba(0, 81, 155, 0.06), rgba(0, 81, 155, 0.06)), var(--ivory); }
+.myt-table tbody th.yr { vertical-align: middle; }
+@media print { .myt-print .myt-scroll { max-height: none !important; overflow: visible !important; } .myt-print .myt-table thead th { position: static; } .myt-print .myt-table tbody th, .myt-print .myt-table tbody td { height: auto; } }

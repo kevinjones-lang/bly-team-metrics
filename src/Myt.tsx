@@ -1,6 +1,6 @@
 // Multi-Year Trends tab: one year x month table per metric, report-month and scope selectors, print layout.
 // Data: payload.myt from myt_build.py (tracker metrics first, Bly Team Metrics Tracker sheet fills gaps). Null = no source coverage, shown as an em dash (never zero-filled).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePersist } from "./agent";
 import { createPortal } from "react-dom";
 import "./myt.css";
@@ -141,6 +141,22 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
   const isAvg = m.num || m.k === "agents" || m.k === "active" || m.agg === "last";
   // Sort only (Kevin 2026-10-30): rows are years compared side by side and the table already has a Total column; a sum across years is not a figure anyone uses.
   const { order, head, mark } = useSorted(rows, (r, k) => (k === 0 ? r.y : k <= 12 ? r.months[k - 1] : [r.tot, r.mom, r.yoy, r.ytdp][k - 13]));
+  // Kevin 2026-12-15: 10 year rows visible at a time, headings stay put, years scroll inside the table block; opens on the newest 10.
+  const sref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = sref.current; if (!el) return;
+    const fit = () => {
+      const trs = Array.from(el.querySelectorAll<HTMLElement>("tbody tr"));
+      if (el.closest(".myt-print") || trs.length <= MYT_ROWS) { el.style.maxHeight = ""; el.classList.remove("myt-vscroll"); return; }
+      const th = el.querySelector<HTMLElement>("thead");
+      const rh = Math.max(...trs.map((t) => t.getBoundingClientRect().height));
+      const hbar = el.offsetHeight - el.clientHeight - 2; // horizontal scrollbar, when there is one
+      el.style.maxHeight = Math.ceil((th ? th.getBoundingClientRect().height : 0) + rh * MYT_ROWS + Math.max(hbar, 0) + 2) + "px";
+      el.classList.add("myt-vscroll");
+    };
+    fit(); el.scrollTop = el.scrollHeight;
+    window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
+  }, [rows.length, ry]);
   return (
     <section className={"myt-metric" + (missing ? " is-missing" : "")}>
       <header className="myt-mh">
@@ -151,7 +167,7 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
         </div>
         {!missing ? <div className="myt-charts">{mlsOn ? <YearBars rows={rows} D={D} ry={ry} rep={rep} avg={!!isAvg} /> : null}<Spark rows={rows.map((r) => r.months)} years={years} cur={ry} /></div> : null}
       </header>
-      <div className="myt-scroll" tabIndex={0} role="region" aria-label={m.label + " by year and month"}>
+      <div ref={sref} className="myt-scroll" tabIndex={0} role="region" aria-label={m.label + " by year and month (scroll for more years)"}>
         <table className="myt-table">
           <thead><tr><th className="yr" {...head(0)}>Year{mark(0)}</th>{MON.map((x, i) => <th key={x} className={i === mi ? "sel" : ""} {...head(i + 1)}>{x}{mark(i + 1)}</th>)}
             <th className="tot" {...head(13)}>{isAvg ? (m.agg === "last" ? "Dec / last" : "Year") : "Total"}{mark(13)}</th><th className="chg" {...head(14)}>MOM %{mark(14)}<small>{MON[mi]}</small></th><th className="chg" {...head(15)}>YOY %{mark(15)}<small>{MON[mi]}</small></th><th className="chg" {...head(16)}>YTD %{mark(16)}<small>Jan–{MON[mi]}</small></th></tr></thead>
@@ -167,6 +183,7 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
     </section>
   );
 }
+const MYT_ROWS = 10;
 const sign = (s: string) => (s.startsWith("+") ? "up" : s.startsWith("-") ? "down" : "");
 
 function Report({ D, scope, v, rep, ry, groups, sel }: { D: any; scope: string; v: string; rep: number; ry: number; groups: string[]; sel: Set<string> }) {
