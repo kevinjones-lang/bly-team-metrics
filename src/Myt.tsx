@@ -24,6 +24,17 @@ function pct(a: number | null, b: number | null): string {
 }
 const sumN = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
 
+/** MLS 2000-2018 (Kevin 2026-12-15): myt.json keeps years/scopes 2019+ and carries MLS rows in D.mls (team + Deb only, sales/rental sides and volume).
+ * Prepend them here; every other metric and scope gets blank rows for those years (no MLS source: shown as a dash, never $0). */
+function withMls(d: any) {
+  if (!d || !d.mls || !d.mls.years || !d.mls.years.length) return d;
+  const n = d.mls.years.length; const pad = () => Array.from({ length: n }, () => Array(12).fill(null));
+  const scopes: any = {};
+  for (const sc of Object.keys(d.scopes)) { scopes[sc] = {}; for (const v of Object.keys(d.scopes[sc])) { scopes[sc][v] = {};
+    for (const k of Object.keys(d.scopes[sc][v])) { const pre = d.mls.scopes?.[sc]?.[v]?.[k]; scopes[sc][v][k] = [...(pre ?? pad()), ...d.scopes[sc][v][k]]; } } }
+  return { ...d, years: [...d.mls.years, ...d.years], scopes, liveYear0: d.years[0] };
+}
+
 function engine(D: any, scope: string, v: string) {
   const S = D.scopes[scope] || {};
   const raw = (k: string, fixed?: string): Grid | null => { const g = (S[fixed || v] || {})[k]; return g || null; };
@@ -50,7 +61,7 @@ function engine(D: any, scope: string, v: string) {
     }
     return aggBase(m, m.k, yi, months, m.fixed, mode);
   };
-  return { val, isTeam, has: (m: Metric) => !m.missing && (m.num ? !!raw(m.num, m.fixed) && !!raw(m.den!, m.fixed) : !!raw(m.k, m.fixed)) };
+  return { val, isTeam, mlsScope: !!(D.mls && D.mls.scopes && D.mls.scopes[scope]), has: (m: Metric) => !m.missing && (m.num ? !!raw(m.num, m.fixed) && !!raw(m.den!, m.fixed) : !!raw(m.k, m.fixed)) };
 }
 
 function Spark({ rows, years, cur }: { rows: (number | null)[][]; years: number[]; cur: number }) {
@@ -75,8 +86,11 @@ function Spark({ rows, years, cur }: { rows: (number | null)[][]; years: number[
   );
 }
 
+/** MLS years (2000-2018) only for metrics/scopes that have MLS data; elsewhere they collapse to one "no MLS source" line. */
+const isMlsY = (D: any, y: number) => !!(D.src_years && D.src_years[String(y)]);
+const hasMls = (m: Metric, E: any, D: any) => !!(E.mlsScope && D.mls_keys && (m.num ? D.mls_keys.includes(m.num) && D.mls_keys.includes(m.den) : D.mls_keys.includes(m.k)));
 function tableRows(m: Metric, E: any, D: any, rep: number, ry: number) {
-  const years: number[] = D.years.filter((y: number) => y <= ry);
+  const years: number[] = D.years.filter((y: number) => y <= ry && (hasMls(m, E, D) || !isMlsY(D, y)));
   const yi = (y: number) => D.years.indexOf(y);
   const mi = rep - 1, all = [...Array(12).keys()], ytd = [...Array(rep).keys()];
   const missing = m.missing || !E.has(m);
@@ -91,7 +105,8 @@ function tableRows(m: Metric, E: any, D: any, rep: number, ry: number) {
 }
 
 function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: number; ry: number }) {
-  const years: number[] = D.years.filter((y: number) => y <= ry);
+  const mlsOn = hasMls(m, E, D);
+  const years: number[] = D.years.filter((y: number) => y <= ry && (mlsOn || !isMlsY(D, y)));
   const yi = (y: number) => D.years.indexOf(y);
   const mi = rep - 1, all = [...Array(12).keys()], ytd = [...Array(rep).keys()];
   const missing = m.missing || !E.has(m);
@@ -122,8 +137,9 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
         <table className="myt-table">
           <thead><tr><th className="yr" {...head(0)}>Year{mark(0)}</th>{MON.map((x, i) => <th key={x} className={i === mi ? "sel" : ""} {...head(i + 1)}>{x}{mark(i + 1)}</th>)}
             <th className="tot" {...head(13)}>{isAvg ? (m.agg === "last" ? "Dec / last" : "Year") : "Total"}{mark(13)}</th><th className="chg" {...head(14)}>MOM %{mark(14)}<small>{MON[mi]}</small></th><th className="chg" {...head(15)}>YOY %{mark(15)}<small>{MON[mi]}</small></th><th className="chg" {...head(16)}>YTD %{mark(16)}<small>Jan–{MON[mi]}</small></th></tr></thead>
-          <tbody>{order.map((j) => rows[j]).map((r) => (
-            <tr key={r.y} className={r.y === ry ? "cur" : ""}><th className="yr">{r.y}</th>
+          <tbody>{!mlsOn && D.liveYear0 && D.years[0] < D.liveYear0 ? <tr className="myt-mlsrow"><th className="yr">{D.years[0]}–{D.liveYear0 - 1}<small className="myt-mlsy"> MLS</small></th><td colSpan={16} className="myt-mlsnone">No MLS source for this metric{m.fmt === "$" ? " (no GCI or dollar data in MLS)" : ""}: blank, not zero.</td></tr> : null}
+            {order.map((j) => rows[j]).map((r) => (
+            <tr key={r.y} className={(r.y === ry ? "cur" : "") + (D.src_years && D.src_years[String(r.y)] ? " myt-mlsrow" : "")}><th className="yr">{r.y}{D.src_years && D.src_years[String(r.y)] ? <small className="myt-mlsy" title={D.src_years[String(r.y)]}> MLS</small> : null}</th>
               {r.months.map((x, i) => <td key={i} className={i === mi ? "sel" : ""}>{fmt(x, m.fmt)}</td>)}
               <td className="tot">{fmt(r.tot, m.fmt)}{m.flag && m.flag[String(r.y)] ? <sup className="myt-flag" title={m.flag[String(r.y)]}>*</sup> : null}</td><td className={"chg " + sign(r.mom)}>{r.mom}</td><td className={"chg " + sign(r.yoy)}>{r.yoy}</td><td className={"chg " + sign(r.ytdp)}>{r.ytdp}</td></tr>))}
           </tbody>
@@ -217,7 +233,7 @@ function Picker({ D, scopeMetrics, sel, setSel, onClose }: { D: any; scopeMetric
 
 const lkey = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 export default function Myt({ data, lrOn = true, agent, setAgent, agentList }: { data: any; lrOn?: boolean; agent?: string | null; setAgent?: (a: string | null) => void; agentList?: string[] }) {
-  const D = data;
+  const D = useMemo(() => withMls(data), [data]);
   const [scope0, setScope] = usePersist("ms", "team");
   const aScope = agent && D ? Object.keys(D.scopes).find((k) => k !== "team" && lkey(k) === lkey(agent)) : undefined;
   const scope = agent ? (aScope ?? "team") : setAgent ? "team" : scope0;
@@ -290,8 +306,8 @@ export default function Myt({ data, lrOn = true, agent, setAgent, agentList }: {
     <div className="myt">
       <div className="section myt-controls">
         <h2 className="serif">Multi-Year Trends</h2>
-        <p className="caption">Before {D.years[0]}: <a href="#/history">History</a> (MLS, 2000 on) and the <a href="#/history-report">multi-year trend report</a>.</p>
-        <p className="caption">One table per metric, a row for each year since {D.years[0]} (as far back as Sisu goes), Jan–Dec, the year total, and MOM, YOY and YTD change for the report month. A dash (—) means no source covers that month. It is not a zero. Leases and referrals follow the global toggle in Filters. Each table is tagged with its source: Tracker (Sisu, FUB, eXp file, P&amp;L), Recruiting sheet (By The Numbers, snapshot {D.asof?.recruiting}), Bly sheet (Bly Team Metrics Tracker, snapshot {D.asof?.sheet}), or a combination. Tracker numbers win wherever they cover the same month; for recruiting, the recruiting sheet wins over the Bly sheet; the Bly sheet fills the rest. Recruiting tables show counts only.</p>
+        <p className="caption">{D.mls_note ? <>{D.mls_note} Live tracker from {D.liveYear0}. Both eras count a deal where we had both sides as 2 sides, volume on each side. </> : null}Yearly view: <a href="#/history">History</a> and the <a href="#/history-report">multi-year trend report</a>.</p>
+        <p className="caption">One table per metric, a row for each year since {D.years[0]} ({D.liveYear0 ? D.years[0] + "–" + (D.liveYear0 - 1) + " from MLS, Deb's MLS ID only; " + D.liveYear0 + " on from the tracker" : "as far back as Sisu goes"}), Jan–Dec, the year total, and MOM, YOY and YTD change for the report month. A dash (—) means no source covers that month. It is not a zero. Leases and referrals follow the global toggle in Filters. Each table is tagged with its source: Tracker (Sisu, FUB, eXp file, P&amp;L), Recruiting sheet (By The Numbers, snapshot {D.asof?.recruiting}), Bly sheet (Bly Team Metrics Tracker, snapshot {D.asof?.sheet}), or a combination. Tracker numbers win wherever they cover the same month; for recruiting, the recruiting sheet wins over the Bly sheet; the Bly sheet fills the rest. Recruiting tables show counts only.</p>
         <div className="myt-ctl">
           <label>Scope<select value={scope} onChange={(e) => { const x = e.target.value; if (setAgent) setAgent(x === "team" ? null : (agentList ?? []).find((a) => lkey(a) === lkey(x)) ?? null); else setScope(x); }}>{scopes.map((s) => <option key={s} value={s}>{s === "team" ? "The Bly Team (company)" : s}</option>)}</select></label>
           <label>Report month<select value={ym} onChange={(e) => setYm(e.target.value)}>{opts.map((o) => <option key={o} value={o}>{MONL[+o.slice(5) - 1]} {o.slice(0, 4)}</option>)}</select></label>

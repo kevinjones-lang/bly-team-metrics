@@ -103,3 +103,7 @@
 .myt-pick-f { position: sticky; bottom: 0; background: var(--paper, #fff); padding: 10px 0 14px; border-top: 1px solid var(--soft); }
 .myt-pick-f button { width: 100%; min-height: 44px; }
 @media print { .myt-flagnote { font-size: 8px; } }
+/* MLS years 2000-2018 (Deb's MLS ID only) */
+.myt-mlsy { font-size: 9px; font-weight: 600; color: #8C6D2E; letter-spacing: .04em; }
+tr.myt-mlsrow td, tr.myt-mlsrow th { background: #FAF8F2; }
+.myt-mlsnone { text-align: left !important; color: #6B6B6B; font-size: 12px; }

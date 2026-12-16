@@ -51,7 +51,7 @@ export default function MainScreen({ data: data0, lrOn, tab, setTab, agent }: P)
     {tab === "snapshot" ? <Snapshot d={data} v={lrOn ? "all" : "x"} /> : null}
     {tab === "pacing" ? <Pacing d={data} v={lrOn ? "all" : "x"} /> : null}
     {tab === "ceo" ? <Ceo d={data} v={lrOn ? "all" : "x"} lrOn={lrOn} /> : null}
-    {tab !== "details" ? <p className="mx-note">{`Units are transactions: Sisu buyer and seller records at the same address on the same date count once (volume once, GCI from both sides kept), eXp .1/.2 files are one deal, co-agented deals are split, and the Fello AI dialer (Jesse Jones) is excluded. Our totals can differ from Sisu's own dashboards for these reasons. Leases & referrals ${lrOn ? "included" : "excluded"} (global switch). ${DASH} = no data.`}</p> : null}
+    {tab !== "details" ? <p className="mx-note">{`Units are sides: a deal where we had both sides counts 2 units and its price on each side (Kevin 2026-12-15; GCI from both sides kept, unchanged). Sisu buyer and seller records at the same address and date are one deal, eXp .1/.2 files are one deal, co-agents on one side split that side, and the Fello AI dialer (Jesse Jones) is excluded. Our totals can differ from Sisu's own dashboards for these reasons. Leases & referrals ${lrOn ? "included" : "excluded"} (global switch). ${DASH} = no data.`}</p> : null}
   </div>);
 }
 
@@ -155,7 +155,7 @@ function Pacing({ d, v }: { d: any; v: string }) {
     <div className="mx-filters">
       <label className="mx-field"><span>Period</span><select value={per} onChange={(e) => setPer(e.target.value)}>{PERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
       {d.agent ? null : <label className="mx-field"><span>Scope</span><select value={who} onChange={(e) => setWho(e.target.value)}><option value="team">Whole team</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
-      <span className="mx-hint">{d.periods[per][0]} to {d.periods[per][1]} · Sisu dates{who !== "team" ? " · closed units & volume = working agent, sales only (SkySlope close date when matched)" : " · team closed units = eXp transaction IDs"}</span>
+      <span className="mx-hint">{d.periods[per][0]} to {d.periods[per][1]} · Sisu dates{who !== "team" ? " · closed units & volume = working agent, sales only (SkySlope close date when matched)" : " · team closed units = eXp transaction IDs, both-sides deal = 2"}</span>
     </div>
     {G ? <GoalBanner d={d} v={v} /> : null}
     <div className="mx-tops">{top.map(([t, val, sub, raw, gg]) => { const st = status(raw || 0, gg); const f = gg ? Math.min(1, (raw || 0) / gg.full) : 0;
@@ -197,7 +197,7 @@ function Ceo({ d, v, lrOn }: { d: any; v: string; lrOn: boolean }) {
   const cards: [string, string, string][] = [
     ["Total GCI (Sisu gross)", usd(closedGci), "Sisu, YTD by close date"], ["Pending GCI (gross)", usd(pendGci), "Sisu, open pending deals"],
     ["Company dollar", usd(coY), "eXp: all-agent Team Revenue (team cuts + 100% Deb/Kevin)"], ["Agent GCI", usd(agentGciY), owner ? "Deb/Kevin: $0 (commission is company dollar)" : "Total GCI − Company dollar"],
-    ["Company dollar / unit", closedU ? usd(coY / closedU) : DASH, "Company dollar ÷ Sisu closed units"],
+    ["Company dollar / unit", closedU ? usd(coY / closedU) : DASH, "Company dollar ÷ closed units (sides)"],
     ["Team share (all eXp)", usd(sum(d.xrev[v].slice(0, m + 1))), "eXp report, YTD by close date"], ["Deposited income", usd(plY("income")), `P&L (Tax In-House), ${plM}`],
     ["Net income", usd(plY("net")), `P&L, ${plM}`], ["Projected net income", DASH, "No projection model yet"],
     ["Referrals", usd(d.xref[1]), `${n0(d.xref[0])} eXp referral files YTD (P&L referral income ${usd(plY("referral"))})`],

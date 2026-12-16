@@ -6,7 +6,7 @@ export type HRow = {
   sales: number | null; list: number | null; buy: number | null;       // sales sides (list side + buy side)
   vol: number | null; listVol: number | null; buyVol: number | null;   // volume by side
   avg: number | null; rentals: number | null;                           // rentals / leases sides, kept out of sales
-  deals: number | null; dealVol: number | null; both: number | null;    // each deal once (MLS: both-sides deals = 120 etc.)
+  deals: number | null; dealVol: number | null; both: number | null;    // MLS only: each deal once, and how many deals had both sides
 };
 export type Built = { rows: HRow[]; liveStart: number | null; mlsFrom: number | null; mlsTo: number | null; liveAsOf: string | null; hasHistory: boolean; hasLive: boolean };
 
@@ -37,7 +37,7 @@ export function buildRows(payload: any, scope: Scope): Built {
       const sales = plus(list, buy), vol = plus(lv, bv);
       hasLive = true;
       rows.push({ year: y, src: "live", partial: y === cur, sales, list, buy, vol, listVol: lv, buyVol: bv, avg: sales && vol !== null ? vol / sales : null,
-        rentals: sumYear(A?.lr_closed, yi), deals: sumYear(S.closed, yi), dealVol: sumYear(S.closed_vol, yi), both: null });
+        rentals: sumYear(A?.lr_closed, yi), deals: null, dealVol: null, both: null });
     });
     liveAsOf = M.generated ?? null;
   }
@@ -49,9 +49,9 @@ export const fmtN = (v: number | null | undefined) => (ok(v) ? Math.round(v).toL
 export const fmtUsd = (v: number | null | undefined) => (ok(v) ? "$" + Math.round(v).toLocaleString("en-US") : "—");
 export const fmtUsdK = (v: number | null | undefined) => (!ok(v) ? "—" : Math.abs(v) >= 1e9 ? "$" + (v / 1e9).toFixed(2) + "B" : Math.abs(v) >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? "$" + (v / 1e3).toFixed(0) + "K" : "$" + Math.round(v));
 export const fmtPct = (v: number | null | undefined, signed = false) => (ok(v) ? (signed && v > 0 ? "+" : "") + (v * 100).toFixed(1) + "%" : "—");
-/** Year-over-year change; blank across the MLS -> live cutover (different source and definitions) and where either year is missing/zero. */
+/** Year-over-year change (both eras count a both-sides deal as 2 sides since Kevin's 2026-12-15 rule, so 2018 -> 2019 is computed too); blank where either year is missing/zero. */
 export function yoy(rows: HRow[], i: number, f: (r: HRow) => number | null): number | null {
   if (i === 0) return null; const a = rows[i], b = rows[i - 1];
-  if (a.src !== b.src) return null; const x = f(a), y = f(b);
+  const x = f(a), y = f(b);
   return ok(x) && ok(y) && y !== 0 ? (x - y) / Math.abs(y) : null;
 }

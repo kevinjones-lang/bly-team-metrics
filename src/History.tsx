@@ -17,7 +17,7 @@ function Provenance({ b, scope, compact }: { b: Built; scope: Scope; compact?: b
     <p><b>Where the numbers come from.</b> {b.mlsFrom}–{b.mlsTo}: HAR MLS sold export, <b>Deb Bly's MLS ID only</b>. The export holds no other agents, so for these years the team total equals Deb's number{scope === "deb" ? "" : " (the Team and Deb Bly views match until " + (ls ?? "") + ")"}.
       {ls ? <> Jan {ls} to today: the live tracker (Sisu / SkySlope). Each year uses one source only; nothing is blended. Live data starts Jan {ls}, so the cutover is the calendar year: <b>MLS = Jan {b.mlsFrom} – Dec {b.mlsTo}; live = Jan {ls} onward</b>{b.rows.some((r) => r.partial) ? <>; the current year is year to date{b.liveAsOf ? " (tracker as of " + String(b.liveAsOf).slice(0, 10) + ")" : ""}</> : null}.</> : null}</p>
     {compact ? null : <>
-      <p><b>Definitions.</b> Sales sides = list side + buy side; in the MLS years a deal where Deb had both sides counts as 2 sides and its price counts on each side. The live tracker counts one agent on both sides of a deal once (one unit, volume once), so figures across the cutover are not like for like; the MLS "Deals" columns count each deal once for comparison. Rentals are kept out of sales: MLS years show rentals only (rent amounts are not volume); live years show the tracker's leases and referrals. Volume = Close Price (MLS) or Sisu price (live). No GCI exists in the MLS data and none is estimated.</p>
+      <p><b>Definitions (same in both eras).</b> Sales sides = list side + buy side. A deal where we had both sides counts as 2 sides and its price counts on each side, so its volume doubles (Kevin's rule, 2026-12-15; the way Sisu counts, 2 records per double-sided deal). SkySlope and eXp count 1 file per deal, so their file counts run lower than sides. "Deals (each once)" and "Both-sides deals" are MLS-only reference columns. Rentals are kept out of sales: MLS years show rentals only (rent amounts are not volume); live years show the tracker's leases and referrals. Volume = Close Price (MLS) or Sisu price (live). No GCI exists in the MLS data and none is estimated.</p>
       <p><b>Privacy.</b> Yearly totals only. No addresses, MLS numbers, clients or other agents.</p></>}
   </div>);
 }
@@ -53,7 +53,7 @@ function LinesChart({ title, rows, lines, pct, ariaLabel }: { title: string; row
   const Y = (v: number) => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo)); const X = (i: number) => pl + i * bw + bw / 2;
   const f = (v: number) => (pct ? fmtPct(v) : fmtN(v)); const ticks = [0, 1, 2, 3, 4].map((t) => lo + ((hi - lo) * t) / 4);
   const cut = rows.findIndex((r) => r.src === "live"); const step = n > 18 ? 2 : 1;
-  const path = (g: (r: HRow, i: number) => number | null) => rows.reduce((p, r, i) => { const v = g(r, i); if (!ok(v)) return p; const prev = i > 0 ? g(rows[i - 1], i - 1) : null; const brk = !ok(prev) || (cut === i); return p + (brk ? "M" : "L") + X(i).toFixed(1) + "," + Y(v).toFixed(1); }, "");
+  const path = (g: (r: HRow, i: number) => number | null) => rows.reduce((p, r, i) => { const v = g(r, i); if (!ok(v)) return p; const prev = i > 0 ? g(rows[i - 1], i - 1) : null; const brk = !ok(prev); return p + (brk ? "M" : "L") + X(i).toFixed(1) + "," + Y(v).toFixed(1); }, "");
   return (<figure className="mx-chart hx-chart">
     <figcaption className="serif">{title}</figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel ?? title}>
@@ -62,7 +62,7 @@ function LinesChart({ title, rows, lines, pct, ariaLabel }: { title: string; row
       {cut > 0 ? <g><line x1={pl + cut * bw} x2={pl + cut * bw} y1={pt} y2={H - pb} stroke={C.charcoal} strokeDasharray="4 3" /><text x={pl + cut * bw - 4} y={pt + 8} textAnchor="end" className="mx-ax">MLS</text><text x={pl + cut * bw + 4} y={pt + 8} className="mx-ax">Live</text></g> : null}
       {lines.map((l) => <g key={l.label}><path d={path(l.f)} fill="none" stroke={l.color} strokeWidth={2} />{rows.map((r, i) => { const v = l.f(r, i); return ok(v) ? <circle key={r.year} cx={X(i)} cy={Y(v)} r={2.4} fill={l.color}><title>{r.year + " " + l.label + ": " + f(v)}</title></circle> : null; })}</g>)}
     </svg>
-    <div className="mx-legend">{lines.map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}<span className="muted">line breaks at the MLS → live cutover</span></div>
+    <div className="mx-legend">{lines.map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}<span className="muted">dashed line = MLS → live cutover</span></div>
   </figure>);
 }
 
@@ -91,13 +91,13 @@ export default function History({ payload }: { payload: any }) {
   if (agent) return <div className="page-body"><h1 className="page-title serif">History</h1><TeamOnly what="History" /></div>;
   const rows = b.rows; const mls = rows.filter((r) => r.src === "mls"), live = rows.filter((r) => r.src === "live");
   const last = rows[rows.length - 1];
-  const tbl = [...rows].reverse().map((r) => [r.year, tag(r), fmtN(r.sales), fmtN(r.list), fmtN(r.buy), fmtUsd(r.vol), fmtUsd(r.listVol), fmtUsd(r.buyVol), fmtUsd(r.avg), fmtN(r.rentals), fmtN(r.deals), r.src === "mls" ? fmtN(r.both) : "—"]);
+  const tbl = [...rows].reverse().map((r) => [r.year, tag(r), fmtN(r.sales), fmtN(r.list), fmtN(r.buy), fmtUsd(r.vol), fmtUsd(r.listVol), fmtUsd(r.buyVol), fmtUsd(r.avg), fmtN(r.rentals), fmtN(r.deals), r.src === "mls" ? fmtN(r.both) : "—"]);  // deals/both are MLS-only reference columns
   return (<div className="page-body hx">
     <h1 className="page-title serif">History</h1>
     <p className="summary">Closed production by year{b.mlsFrom ? ", " + b.mlsFrom : ""} to today. MLS history fills the years before the live tracker starts; one source per year. <a href="#/history-report">Open the multi-year trend report →</a></p>
     {!b.hasHistory ? <Provenance b={b} scope={scope} /> : <>
       <ScopeBar scope={scope} set={setScope} />
-      <div className="hx-banner"><b>MLS years ({b.mlsFrom}–{b.mlsTo}): Deb Bly's MLS ID only.</b> Team total = Deb's number for those years. Live tracker from Jan {b.liveStart}. {scope === "team" ? "" : "Deb Bly view: MLS years = every sale under her MLS ID (teammates' deals listed under her ID are included); live years = only the deals credited to her own Sisu records, so the two are not comparable across the cutover."}</div>
+      <div className="hx-banner"><b>MLS years ({b.mlsFrom}–{b.mlsTo}): Deb Bly's MLS ID only.</b> Team total = Deb's number for those years. Live tracker from Jan {b.liveStart}. {scope === "team" ? "" : "Deb Bly view: MLS years = every side under her MLS ID (teammates' deals listed under her ID are included); live years = the sides credited to her own Sisu records. Sides are counted the same way in both eras, but what counts as Deb's differs, so her line drops in 2019."}</div>
       <div className="hx-two"><Kpis rows={mls} label={"MLS · " + b.mlsFrom + "–" + b.mlsTo} to="Deb's MLS ID" />{live.length ? <Kpis rows={live} label={"Live tracker · " + b.liveStart + (last?.partial ? "–" + last.year + " YTD" : "–" + (last?.year ?? ""))} to="Sisu" /> : null}</div>
       <div className="mx-charts">
         <BarsChart title="Sales sides by year (list + buy)" rows={rows} series={[{ key: (r) => r.list, color: C.blue, label: "List sides" }, { key: (r) => r.buy, color: C.gold, label: "Buy sides" }]} ariaLabel="Sales sides by year, list and buy" />
@@ -105,8 +105,8 @@ export default function History({ payload }: { payload: any }) {
         <LinesChart title="Rentals / leases sides by year (separate from sales)" rows={rows} lines={[{ f: (r) => r.rentals, color: C.charcoal, label: "Rentals (MLS) · leases & referrals (live)" }]} />
       </div>
       <h3 className="serif mx-h">By year</h3>
-      <Table cols={["Year", "Source", "Sales sides", "List sides", "Buy sides", "Sales volume (by side)", "List-side volume", "Buy-side volume", "Avg price", "Rentals sides*", "Deals (each once)", "Both-sides deals"]} rows={tbl} />
-      <p className="mx-note">* Rentals sides: MLS years = Property Type Rental only (rent is not volume, so no rental volume); live years = the tracker's leases and referrals. Rentals are not in any sales column. Both-sides deals are MLS-only (a deal where Deb had both sides = 2 sides).</p>
+      <Table cols={["Year", "Source", "Sales sides", "List sides", "Buy sides", "Sales volume (by side)", "List-side volume", "Buy-side volume", "Avg price", "Rentals sides*", "Deals (each once, MLS)", "Both-sides deals (MLS)"]} rows={tbl} />
+      <p className="mx-note">* Rentals sides: MLS years = Property Type Rental only (rent is not volume, so no rental volume); live years = the tracker's leases and referrals. Rentals are not in any sales column. "Deals (each once)" and "Both-sides deals" are MLS-only reference columns; every sides and volume column counts a both-sides deal as 2 sides with its price on each side, in both eras.</p>
       <Provenance b={b} scope={scope} />
     </>}
   </div>);
@@ -118,7 +118,7 @@ export function TrendReport({ payload }: { payload: any }) {
   const b = useMemo(() => buildRows(payload, scope), [payload, scope]);
   if (agent) return <div className="page-body"><h1 className="page-title serif">Multi-year trend report</h1><TeamOnly what="The multi-year trend report" /></div>;
   const rows = b.rows;
-  const body = rows.map((r, i) => { const star = r.partial ? "*" : ""; const y = (f: (x: HRow) => number | null) => { const v = yoy(rows, i, f); return v === null ? (i > 0 && rows[i - 1].src !== r.src ? "source change" : "—") : fmtPct(v, true) + star; };
+  const body = rows.map((r, i) => { const star = r.partial ? "*" : ""; const y = (f: (x: HRow) => number | null) => { const v = yoy(rows, i, f); return v === null ? "—" : fmtPct(v, true) + star + (i > 0 && rows[i - 1].src !== r.src ? "†" : ""); };
     const tot = (r.list ?? 0) + (r.buy ?? 0);
     return [r.year, tag(r), fmtN(r.sales), y((x) => x.sales), fmtUsd(r.vol), y((x) => x.vol), fmtUsd(r.avg), tot ? fmtPct((r.list ?? 0) / tot) : "—", tot ? fmtPct((r.buy ?? 0) / tot) : "—", fmtN(r.rentals), y((x) => x.rentals)]; }).reverse();
   return (<div className="page-body hx">
@@ -126,7 +126,7 @@ export function TrendReport({ payload }: { payload: any }) {
     <p className="summary">Year-over-year units, volume, list vs buy mix and rentals, {b.mlsFrom ?? ""} to today. <a href="#/history">← Back to History</a> · <a href="#/myt">Month-by-month tables (2019+)</a></p>
     {!b.hasHistory ? <Provenance b={b} scope={scope} /> : <>
       <ScopeBar scope={scope} set={setScope} />
-      <div className="hx-banner"><b>MLS years ({b.mlsFrom}–{b.mlsTo}): Deb Bly's MLS ID only.</b> Live tracker from Jan {b.liveStart}. Year-over-year is not computed across the cutover ("source change").</div>
+      <div className="hx-banner"><b>MLS years ({b.mlsFrom}–{b.mlsTo}): Deb Bly's MLS ID only.</b> Live tracker from Jan {b.liveStart}. Both eras count a both-sides deal as 2 sides, so year-over-year runs straight through 2018 → 2019 (the source still changes there).</div>
       <div className="mx-charts">
         <BarsChart title="Units: sales sides by year" rows={rows} series={[{ key: (r) => r.sales, color: C.blue, label: "Sales sides" }]} />
         <BarsChart title="Volume by year" rows={rows} money series={[{ key: (r) => r.vol, color: C.gold, label: "Sales volume (by side)" }]} />
@@ -136,7 +136,7 @@ export function TrendReport({ payload }: { payload: any }) {
       </div>
       <h3 className="serif mx-h">By year</h3>
       <Table cols={["Year", "Source", "Units (sales sides)", "Units YoY", "Volume (by side)", "Volume YoY", "Avg price", "List %", "Buy %", "Rentals sides*", "Rentals YoY"]} rows={body} />
-      <p className="mx-note">{rows.some((r) => r.partial) ? "* Current year is year to date, so its % change compares part of a year with a full year. " : ""}* Rentals: MLS years = rentals only; live years = leases and referrals. Rentals are never in the units or volume columns.</p>
+      <p className="mx-note">{rows.some((r) => r.partial) ? "* Current year is year to date, so its % change compares part of a year with a full year. " : ""}* Rentals: MLS years = rentals only; live years = leases and referrals. Rentals are never in the units or volume columns. † 2019 is compared with 2018 from MLS (team = Deb's MLS ID only in 2018); rentals change definition there.</p>
       <Provenance b={b} scope={scope} />
     </>}
   </div>);
