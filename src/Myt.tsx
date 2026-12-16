@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePersist } from "./agent";
 import { createPortal } from "react-dom";
 import "./myt.css";
+import { useChartTip, ChartTip, monthRows, exactN, exactUsd } from "./chartTip";
 import { useSorted } from "./kit";
 
 type Metric = { k: string; label: string; tag?: string; conflict?: number; src: string; fmt: string; team?: number; missing?: number; why?: string; agg?: string; num?: string; den?: string; fixed?: string; group: string; flag?: Record<string, string> };
@@ -24,7 +25,7 @@ function pct(a: number | null, b: number | null): string {
 }
 const sumN = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
 
-/** MLS 2000-2018 (Kevin 2026-12-15): myt.json keeps years/scopes 2019+ and carries MLS rows in D.mls (team + Deb only, sales/rental sides and volume).
+/** MLS first export year (1997) - 2018 (Kevin 2026-12-15): myt.json keeps years/scopes 2019+ and carries MLS rows in D.mls (team + Deb only, sales/rental sides and volume).
  * Prepend them here; every other metric and scope gets blank rows for those years (no MLS source: shown as a dash, never $0). */
 function withMls(d: any) {
   if (!d || !d.mls || !d.mls.years || !d.mls.years.length) return d;
@@ -86,25 +87,30 @@ function Spark({ rows, years, cur }: { rows: (number | null)[][]; years: number[
   );
 }
 
-/** Year totals 2000 -> report year (Kevin 2026-12-15): MLS years in gold, live years in blue, the report year marked YTD when partial. Only for metrics with MLS history in this scope. */
-function YearBars({ rows, D, ry, rep, avg }: { rows: { y: number; tot: number | null }[]; D: any; ry: number; rep: number; avg: boolean }) {
+/** Year totals first year -> report year (Kevin 2026-12-15): MLS years in gold, live years in blue, the report year marked YTD when partial. Only for metrics with MLS history in this scope. */
+function YearBars({ rows, D, ry, rep, avg, money }: { rows: { y: number; tot: number | null; months: (number | null)[] }[]; D: any; ry: number; rep: number; avg: boolean; money: boolean }) {
   const W = 300, H = 64, P = 2;
+  const { fig, t, bind, close } = useChartTip(); const ex = money ? exactUsd : exactN;
   const pts = rows.filter((r) => r.y <= ry);
   const vals = pts.map((r) => r.tot).filter((x): x is number => x !== null);
   if (!vals.length) return null;
   const hi = Math.max(...vals) || 1, bw = (W - 2 * P) / pts.length;
   const partial = ry === D.cur[0] && rep === D.cur[1];
+  const tr = t ? pts[t.i] : null; const srcOf = (y: number) => (isMlsY(D, y) ? "MLS · Deb's ID" : y === ry && partial ? "Live · year to date" : "Live");
   return (
-    <figure className="myt-ybars" aria-label={"Year " + (avg ? "values" : "totals") + " " + pts[0].y + " to " + ry + "; gold = MLS, Deb's MLS ID only; blue = live tracker"}>
+    <figure ref={fig as any} className="myt-ybars ctip-fig" aria-label={"Year " + (avg ? "values" : "totals") + " " + pts[0].y + " to " + ry + "; gold = MLS, Deb's MLS ID only; blue = live tracker"}>
       <svg viewBox={"0 0 " + W + " " + H} preserveAspectRatio="none" role="img">
         {pts.map((r, i) => r.tot === null ? null : <rect key={r.y} x={P + i * bw + 0.5} width={Math.max(bw - 1, 1)} y={H - P - (r.tot / hi) * (H - 2 * P)} height={(r.tot / hi) * (H - 2 * P)} fill={isMlsY(D, r.y) ? "#C0A062" : r.y === ry && partial ? "#8FB3D9" : "#00519B"}><title>{r.y + (isMlsY(D, r.y) ? " (MLS, Deb's MLS ID only)" : "") + (r.y === ry && partial ? " YTD" : "")}</title></rect>)}
+        {pts.map((r, i) => <rect key={"h" + r.y} x={P + i * bw} width={bw} y={0} height={H} fill={t && t.i === i ? "rgba(18,21,28,0.10)" : "transparent"} {...bind(i)} />)}
       </svg>
+      {t && tr ? <ChartTip x={t.x} pinned={t.pinned} onClose={close} title={String(tr.y)} src={srcOf(tr.y)} lines={[{ label: avg ? "Year" : "Year total", value: ex(tr.tot) }]}
+        months={{ cols: [{ label: "Value" }], rows: monthRows([tr.months], ex, false) }} /> : null}
       <figcaption><span>{pts[0].y}</span><span><i style={{ background: "#C0A062" }} />MLS, Deb's ID</span><span><i style={{ background: "#00519B" }} />Live</span><span>{ry}{partial ? " YTD" : ""}</span></figcaption>
     </figure>
   );
 }
 
-/** MLS years (2000-2018) only for metrics/scopes that have MLS data; elsewhere they collapse to one "no MLS source" line. */
+/** MLS years (1997-2018) only for metrics/scopes that have MLS data; elsewhere they collapse to one "no MLS source" line. */
 const isMlsY = (D: any, y: number) => !!(D.src_years && D.src_years[String(y)]);
 const hasMls = (m: Metric, E: any, D: any) => !!(E.mlsScope && D.mls_keys && (m.num ? D.mls_keys.includes(m.num) && D.mls_keys.includes(m.den) : D.mls_keys.includes(m.k)));
 function tableRows(m: Metric, E: any, D: any, rep: number, ry: number) {
@@ -165,7 +171,7 @@ function MetricTable({ m, E, D, rep, ry }: { m: Metric; E: any; D: any; rep: num
           <p className="myt-src">{missing ? <><b>Missing source.</b> {m.why || "No data for this scope."}</> : m.src}</p>
           {m.tag ? <p className="myt-tags"><span className={"myt-tag " + (m.tag === "Tracker" ? "t" : m.tag === "Bly sheet" ? "s" : m.tag === "Recruiting sheet" ? "r" : "b")}>Source: {m.tag}</span>{m.conflict ? <span className="myt-tag c">Sheet differs &gt;5% (see list above)</span> : null}</p> : null}
         </div>
-        {!missing ? <div className="myt-charts">{mlsOn ? <YearBars rows={rows} D={D} ry={ry} rep={rep} avg={!!isAvg} /> : null}<Spark rows={rows.map((r) => r.months)} years={years} cur={ry} /></div> : null}
+        {!missing ? <div className="myt-charts">{mlsOn ? <YearBars rows={rows} D={D} ry={ry} rep={rep} avg={!!isAvg} money={m.fmt === "$"} /> : null}<Spark rows={rows.map((r) => r.months)} years={years} cur={ry} /></div> : null}
       </header>
       <div ref={sref} className="myt-scroll" tabIndex={0} role="region" aria-label={m.label + " by year and month (scroll for more years)"}>
         <table className="myt-table">
@@ -205,7 +211,7 @@ function Report({ D, scope, v, rep, ry, groups, sel }: { D: any; scope: string; 
         </div>
       </div>
       {Object.entries(byG).map(([g, list]) => (
-        <div key={g} className="myt-group"><h2 className="myt-gh serif">{g}</h2>{E.mlsScope && list.some((m) => hasMls(m, E, D)) ? <p className="myt-mlsband"><b>2000–{D.liveYear0 - 1}: MLS, Deb's MLS ID only</b> (gold rows and bars; HAR sold export, a both-sides deal = 2 sides, rentals = sides only). Live tracker from {D.liveYear0}. Metrics with no MLS source (listings taken, GCI, per-agent) stay blank for those years, not $0.</p> : null}{list.map((m) => <MetricTable key={m.k} m={m} E={E} D={D} rep={rep} ry={ry} />)}</div>))}
+        <div key={g} className="myt-group"><h2 className="myt-gh serif">{g}</h2>{E.mlsScope && list.some((m) => hasMls(m, E, D)) ? <p className="myt-mlsband"><b>{D.years[0]}–{D.liveYear0 - 1}: MLS, Deb's MLS ID only</b> (gold rows and bars; HAR sold export, a both-sides deal = 2 sides, rentals = sides only). Live tracker from {D.liveYear0}. Metrics with no MLS source (listings taken, GCI, per-agent) stay blank for those years, not $0.</p> : null}{list.map((m) => <MetricTable key={m.k} m={m} E={E} D={D} rep={rep} ry={ry} />)}</div>))}
     </div>
   );
 }
