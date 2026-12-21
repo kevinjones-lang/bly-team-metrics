@@ -100,7 +100,7 @@
 .myt-pick-g legend span { display: flex; gap: 6px; margin-left: auto; }
 .myt-pick-i { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
 .myt-pick-i input { width: 20px; height: 20px; accent-color: var(--blue); }
-.myt-pick-f { position: sticky; bottom: 0; background: var(--paper, #fff); padding: 10px 0 14px; border-top: 1px solid var(--soft); }
+.myt-pick-f { position: sticky; bottom: 0; background: var(--paper, #fff); padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--soft); }
 .myt-pick-f button { width: 100%; min-height: 44px; }
 @media print { .myt-flagnote { font-size: 8px; } }
 /* MLS years 2000-2018 (Deb's MLS ID only) */

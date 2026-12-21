@@ -548,6 +548,8 @@
   flex-direction: column;
   background: var(--color-surface-warm);
   box-shadow: var(--shadow-overlay);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .rb-drawer-head {
   display: flex;
