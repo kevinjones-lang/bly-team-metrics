@@ -27,7 +27,7 @@
 .applayout .topbar { position: sticky; top: 0; z-index: 30; justify-content: flex-start; }
 .applayout .topright { margin-left: auto; }
 .appbody { display: flex; align-items: flex-start; }
-.sidebar { width: 232px; flex: 0 0 232px; background: var(--charcoal); color: var(--paper); position: sticky; top: 62px; height: calc(100vh - 62px); padding: 18px 0; overflow-y: auto; }
+.sidebar { width: 232px; flex: 0 0 232px; background: var(--charcoal); color: var(--paper); position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); height: calc(100vh - 62px - env(safe-area-inset-top, 0px)); padding: 18px 0; overflow-y: auto; }
 .sidehead { color: var(--gold); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; padding: 0 20px 10px; }
 .navitem { display: flex; flex-direction: column; padding: 12px 20px; color: var(--ivory); text-decoration: none; border-left: 3px solid transparent; }
 .navitem:hover { background: rgba(255,255,255,.06); }
@@ -39,11 +39,11 @@
 .scrim { display: none; }
 @media (max-width: 899px) {
   .hamburger { display: flex; }
-  .sidebar { position: fixed; top: 0; left: 0; height: 100vh; z-index: 50; transform: translateX(-100%); transition: transform .2s ease; padding-top: 24px; }
+  .sidebar { position: fixed; top: 0; left: 0; height: 100vh; z-index: 50; transform: translateX(-100%); transition: transform .2s ease; padding-top: calc(24px + env(safe-area-inset-top, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
   .navopen .sidebar { transform: none; }
   .navopen .scrim { display: block; position: fixed; inset: 0; background: rgba(18,21,28,.5); z-index: 40; }
 }
-.ft-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 16px; position: sticky; top: 62px; background: var(--ivory); z-index: 5; scrollbar-width: none; }
+.ft-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 16px; position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); background: var(--ivory); z-index: 5; scrollbar-width: none; }
 .ft-tabs a { flex: 0 0 auto; padding: 12px 14px; min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; border-bottom: 3px solid transparent; white-space: nowrap; }
 .ft-tabs a.on { color: var(--blue); border-bottom-color: var(--blue); }
 .ft-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
