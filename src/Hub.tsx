@@ -66,6 +66,12 @@ export default function Hub() {
                     {...(isExt ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                   >
                     <span className="hub-tile-mark" aria-hidden />
+                    <img
+                      className="hub-tile-thumb"
+                      src={import.meta.env.BASE_URL + "hub-thumbs/" + t.id + ".webp"}
+                      alt=""
+                      loading="lazy"
+                    />
                     <span className="hub-tile-label serif">{t.label}</span>
                     <span className="hub-tile-hint">{t.hint}</span>
                     {isExt ? <span className="hub-tile-ext">Opens externally</span> : null}
