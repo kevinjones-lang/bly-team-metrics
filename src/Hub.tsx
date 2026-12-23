@@ -9,6 +9,8 @@ type Tile = {
   route?: string;
   /** External https URL — confirmed only */
   href?: string;
+  /** Path under public/; default hub-thumbs/<id>.webp */
+  thumb?: string;
   note?: string;
 };
 
@@ -25,6 +27,7 @@ export const HUB_TILES: Tile[] = [
   { id: "fello", label: "Fello", hint: "Felix AI to closing", group: "Metrics", route: "fello" },
   { id: "zillow", label: "Zillow Preferred", hint: "Tableau mirror · ratings & coaching", group: "Metrics", route: "zillow" },
   { id: "ylopo", label: "Ylopo", hint: "Cost, leads & closings", group: "Metrics", route: "ylopo" },
+  { id: "db-reconciliation-2027", label: "Bly Team Database Reconciliation 2027", hint: "FUB-to-Ylopo health · Dec 7 vs Dec 23 · per-agent", group: "Metrics", route: "db-reconciliation-2027", thumb: "db-recon/hub-tile-db-recon-2027.webp" },
   { id: "recruiting", label: "Recruiting Dynamics", hint: "Live recruiting funnel", group: "Metrics", route: "recruiting" },
   { id: "fub", label: "Follow Up Boss", hint: "agentbly1 CRM", group: "CRM & leads", href: "https://agentbly1.followupboss.com" },
   { id: "fub-zillow-rpt", label: "FUB Zillow Reporting", hint: "Kahla login", group: "CRM & leads", href: "https://agentbly1.followupboss.com/2/reporting/zillow-reporting" },
@@ -68,7 +71,7 @@ export default function Hub() {
                     <span className="hub-tile-mark" aria-hidden />
                     <img
                       className="hub-tile-thumb"
-                      src={import.meta.env.BASE_URL + "hub-thumbs/" + t.id + ".webp"}
+                      src={import.meta.env.BASE_URL + (t.thumb ?? "hub-thumbs/" + t.id + ".webp")}
                       alt=""
                       loading="lazy"
                     />
