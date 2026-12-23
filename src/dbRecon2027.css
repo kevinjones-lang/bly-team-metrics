@@ -149,6 +149,9 @@
 .recon-mode:active { transform: translateY(1px); }
 
 .recon-toggles { display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: flex-end; }
+@media (max-width: 639px) {
+  .recon-toggles { justify-content: space-around; width: 100%; }
+}
 .recon-switch {
   display: flex;
   flex-direction: column;
@@ -530,7 +533,7 @@
 .man-row.neg .fill { background: var(--ck-coral); }
 .man-sec { margin-top: 10px; }
 
-.rocker { display: flex; gap: 8px; margin-bottom: 10px; }
+.rocker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .rocker button {
   min-height: 44px;
   padding: 8px 16px;
@@ -543,8 +546,107 @@
 }
 .rocker button.on { color: var(--ck-ink); border-color: var(--ck-blue-lit); box-shadow: inset 0 3px 0 var(--ck-blue-lit); }
 
+.recon-filterbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px;
+  background: var(--ck-well);
+  border: 1px solid var(--ck-rule);
+  border-radius: 6px;
+  min-width: 0;
+}
+.recon-filter-row,
+.recon-numfilter,
+.recon-chiprow,
+.recon-activefilters,
+.recon-summarystrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+.recon-filter { display: flex; flex-direction: column; gap: 4px; min-width: min(160px, 100%); flex: 1 1 140px; }
+.recon-filter select,
+.recon-numfilter select,
+.recon-numfilter input {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ck-ink);
+  background: #10141c;
+  border: 1px solid var(--ck-rule);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.recon-filter-row .recon-search { flex: 1 1 180px; min-width: min(180px, 100%); }
+.recon-chipbtn,
+.recon-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ck-rule);
+  background: #10141c;
+  color: var(--ck-label);
+  border-radius: 4px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.recon-chipbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.recon-chipbtn.on,
+.recon-chip.on {
+  color: var(--ck-ink);
+  border-color: var(--ck-gold);
+  box-shadow: inset 0 0 0 1px var(--ck-gold);
+}
+.recon-numfilter select { width: auto; min-width: min(180px, 100%); flex: 1 1 140px; }
+.recon-numfilter input { width: 96px; flex: 0 0 96px; }
+.recon-colpicker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--ck-brass);
+  border-radius: 6px;
+  background: #10141c;
+}
+.recon-colgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: 6px;
+}
+.recon-colopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 8px;
+  color: var(--ck-ink);
+  border: 1px solid var(--ck-rule);
+  border-radius: 4px;
+  background: var(--ck-well);
+}
+.recon-colopt.locked { opacity: 0.7; }
+.recon-summarystrip {
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 4px;
+  border-top: 1px solid var(--ck-rule);
+  color: var(--ck-ink);
+}
+.recon-summarystrip .ck-num { font-size: 14px; font-weight: 600; }
+
 .recon-tablewrap { overflow: auto; max-width: 100%; border: 1px solid var(--ck-rule); border-radius: 6px; background: var(--ck-well); }
-.recon-cockpit table { width: 100%; border-collapse: collapse; font-size: 13px; color: var(--ck-ink); background: var(--ck-well); }
+.recon-cockpit table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 13px; color: var(--ck-ink); background: var(--ck-well); }
+.recon-cockpit tfoot td {
+  background: #10141c;
+  color: var(--ck-gold);
+  font-weight: 600;
+  border-top: 1px solid var(--ck-brass);
+}
+.recon-cockpit tfoot td:first-child { background: #10141c; color: var(--ck-gold); }
 .recon-cockpit th, .recon-cockpit td {
   padding: 10px 8px;
   border-bottom: 1px solid var(--ck-rule);
@@ -581,16 +683,66 @@
 }
 .recon-card h3 { margin: 0 0 8px; font-size: 16px; font-family: var(--serif); font-weight: 400; }
 .recon-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; }
+.recon-card-pair { display: contents; }
 .recon-card dt { color: var(--ck-label); font-size: 12px; }
 .recon-card dd { margin: 0; text-align: right; }
+.recon-card-total { border-color: var(--ck-brass); }
+.recon-card .recon-note { margin: 0 0 8px; color: var(--ck-ink); font-size: 13px; line-height: 1.4; }
+
+.recon-ref { min-width: 0; }
+.recon-refwrap { margin-top: 8px; }
+.recon-cockpit .recon-reftable { width: 100%; }
+.recon-cockpit .recon-reftable th,
+.recon-cockpit .recon-reftable td {
+  white-space: normal;
+  vertical-align: top;
+}
+.recon-cockpit .recon-reftable th:first-child,
+.recon-cockpit .recon-reftable td:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 140px;
+  max-width: 280px;
+}
+.recon-note { color: var(--ck-label); font-size: 12px; line-height: 1.4; }
+.recon-rule {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ck-ink);
+  background: #10141c;
+  border: 1px solid var(--ck-rule);
+  border-radius: 4px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.recon-cockpit tr.wf-start td,
+.recon-cockpit tr.wf-start td:first-child { background: #152033; }
+.recon-cockpit tr.wf-subtotal td,
+.recon-cockpit tr.wf-subtotal td:first-child { background: #1b2430; color: var(--ck-gold); }
+.recon-cockpit tr.wf-final td,
+.recon-cockpit tr.wf-final td:first-child { background: #163028; color: var(--ck-teal); }
+.recon-cockpit tr.wf-deduct td.num { color: var(--ck-coral); }
+.recon-defcards,
+.recon-refcards { display: none; }
+.recon-card.wf-start { border-color: var(--ck-blue-lit); }
+.recon-card.wf-subtotal { border-color: var(--ck-gold); }
+.recon-card.wf-final { border-color: var(--ck-teal); }
+.recon-card.wf-deduct .ck-num { color: var(--ck-coral); }
 
 @media (max-width: 639px) {
-  .recon-tablewrap { display: none; }
+  .recon-tablewrap:not(.recon-refwrap) { display: none; }
   .recon-cards { display: flex; }
+  .recon-defcards,
+  .recon-refcards { display: flex; }
+  .recon-ref .recon-tablewrap.recon-refwrap { display: none; }
   .waypoint-track { grid-template-columns: 1fr; }
   .fleet-strip { grid-template-columns: 1fr 1fr; }
   .funnel-row, .man-row { grid-template-columns: 1fr auto; }
   .funnel-row .track, .man-row .track { grid-column: 1 / -1; }
+  .rocker button { flex: 1 1 calc(50% - 8px); }
 }
 
 .recon-status { padding: 24px 12px; text-align: center; color: var(--ck-label); }

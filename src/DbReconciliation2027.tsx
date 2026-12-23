@@ -10,6 +10,7 @@ import {
   asNum,
   assetUrl,
   breakdownNum,
+  breakdownPct,
   clampAgentSnapshot,
   contactsToMissionReady,
   contactsToNextTier,
@@ -22,6 +23,7 @@ import {
   gaugeArc,
   gaugePoint,
   isActiveAgent,
+  isTelemetryTab,
   pctOf,
   pondsForSnapshot,
   readinessPct,
@@ -35,8 +37,10 @@ import {
   tierFrom,
   tierMeta,
   uniqueAgents,
+  waterfallTone,
   type AgentRow,
   type BreakdownRow,
+  type DefinitionRow,
   type DeltaMode,
   type LeadershipTable,
   type PondRow,
@@ -48,6 +52,34 @@ import {
   type TeamRow,
   type TierId,
 } from "./dbRecon2027Model";
+import {
+  COLUMN_PRESETS,
+  NUMERIC_FILTER_FIELDS,
+  QUICK_CHIPS,
+  SHARED_NUMERIC_FIELDS,
+  chipFilter,
+  columnMeta,
+  compareTelemetry,
+  distinctText,
+  filterSignature,
+  matchesNumeric,
+  parseThreshold,
+  presetColumns,
+  rowNumber,
+  rowText,
+  statusOptions,
+  sumColumn,
+  telemetryColumns,
+  upsertNumericFilter,
+  type ColumnPreset,
+  type NumericField,
+  type NumericFilter,
+  type NumericOp,
+  type QuickChipId,
+  type TelemetryColId,
+  type TelemetryKind,
+  type TelemetryRow,
+} from "./dbRecon2027Table";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -129,6 +161,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [ponds, setPonds] = useState<PondRow[]>(fixture?.ponds ?? []);
   const [spend, setSpend] = useState<SpendRow[]>(fixture?.spend ?? []);
   const [breakdown, setBreakdown] = useState<BreakdownRow[]>(fixture?.breakdown ?? []);
+  const [definitions, setDefinitions] = useState<DefinitionRow[]>(fixture?.definitions ?? []);
 
   const [mode, setMode] = useState<ReconMode>("TEAM");
   const [snapshot, setSnapshot] = useState<SnapshotKey>("current");
@@ -140,9 +173,23 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [agentQuery, setAgentQuery] = useState("");
   const [tableKind, setTableKind] = useState<LeadershipTable>("PONDS");
   const [tableQuery, setTableQuery] = useState("");
-  const [sortKey, setSortKey] = useState("remaining_tx");
+  const [sortKey, setSortKey] = useState("remaining");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [tierFilter, setTierFilter] = useState<TierId | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [numericFilters, setNumericFilters] = useState<NumericFilter[]>([]);
+  const [quickChips, setQuickChips] = useState<QuickChipId[]>([]);
+  const [numField, setNumField] = useState<NumericField>("remaining_tx");
+  const [numOp, setNumOp] = useState<NumericOp>(">=");
+  const [numValue, setNumValue] = useState("0");
+  const [agentCols, setAgentCols] = useState<TelemetryColId[]>(() => presetColumns("AGENTS", "default"));
+  const [pondCols, setPondCols] = useState<TelemetryColId[]>(() => presetColumns("PONDS", "default"));
+  const [agentPreset, setAgentPreset] = useState<ColumnPreset | "custom">("default");
+  const [pondPreset, setPondPreset] = useState<ColumnPreset | "custom">("default");
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [defQuery, setDefQuery] = useState("");
   const reduceMotion = useRef(false);
 
   const bumpGears = useCallback((dir: 1 | -1 = 1) => {
@@ -161,6 +208,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setPonds(fixture.isStaff ? fixture.ponds : []);
       setSpend(fixture.isStaff ? fixture.spend : []);
       setBreakdown(fixture.isStaff ? fixture.breakdown : []);
+      setDefinitions(fixture.isStaff ? (fixture.definitions ?? []) : []);
       setLoad("ready");
       return;
     }
@@ -189,24 +237,27 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setTeam((teamRes.data ?? []) as TeamRow[]);
       setAgents((agentRes.data ?? []) as AgentRow[]);
       if (staff) {
-        const [pondRes, spendRes, breakRes] = await Promise.all([
+        const [pondRes, spendRes, breakRes, defRes] = await Promise.all([
           supabase.from("db_recon_2027_ponds").select("*"),
           supabase.from("db_recon_2027_spend").select("*").order("sort_order"),
           supabase.from("db_recon_2027_breakdown").select("*").order("sort_order"),
+          supabase.from("db_recon_2027_definitions").select("id, term, plain_english, exact_rule, sort_order, source, updated_at").order("sort_order"),
         ]);
         if (cancel) return;
-        if (pondRes.error || spendRes.error || breakRes.error) {
-          setError(pondRes.error?.message || spendRes.error?.message || breakRes.error?.message || "Could not load leadership telemetry.");
+        if (pondRes.error || spendRes.error || breakRes.error || defRes.error) {
+          setError(pondRes.error?.message || spendRes.error?.message || breakRes.error?.message || defRes.error?.message || "Could not load leadership telemetry.");
           setLoad("error");
           return;
         }
         setPonds((pondRes.data ?? []) as PondRow[]);
         setSpend((spendRes.data ?? []) as SpendRow[]);
         setBreakdown((breakRes.data ?? []) as BreakdownRow[]);
+        setDefinitions((defRes.data ?? []) as DefinitionRow[]);
       } else {
         setPonds([]);
         setSpend([]);
         setBreakdown([]);
+        setDefinitions([]);
       }
       setLoad("ready");
     })();
@@ -367,64 +418,145 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
     return { ...t, count: members.length, ids: members.map((m) => m.fub_user_id) };
   });
 
-  const pondRows = pondsForSnapshot(ponds, activeSnap === "dec07" || activeSnap === "dec18" ? "dec23" : activeSnap);
-  const agentTableRows = agentsForSnapshot(agents, activeSnap === "dec07" || activeSnap === "dec18" ? "dec23" : activeSnap)
-    .filter((a) => !tierFilter || fleet.find((f) => f.id === tierFilter)?.ids.includes(a.fub_user_id));
+  const tableSnap = activeSnap === "dec07" || activeSnap === "dec18" ? "dec23" : activeSnap;
+  const pondSource = pondsForSnapshot(ponds, tableSnap);
+  const agentSource = agentsForSnapshot(agents, tableSnap);
+  const telemetryKind: TelemetryKind = tableKind === "PONDS" ? "PONDS" : "AGENTS";
+  const visibleCols = telemetryKind === "PONDS" ? pondCols : agentCols;
+  const columnPreset = telemetryKind === "PONDS" ? pondPreset : agentPreset;
+  const allCols = telemetryColumns(telemetryKind, scope);
+  const shownCols = visibleCols
+    .map((id) => columnMeta(telemetryKind, scope, id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
-  type TableRow = { id: string; name: string; owner?: string | null; total: number | null; email: number | null; addr: number | null; ylopo: number | null; alert: number | null; rem: number | null; has: number | null; needs: number | null };
-  const tableRows: TableRow[] = (tableKind === "PONDS" ? pondRows.map((p) => ({
-    id: String(p.pond_id),
-    name: p.pond_name,
-    owner: p.pond_owner,
-    total: resolvePondField(ponds, p.pond_id, activeSnap, "total_contacts").value,
-    email: resolvePondField(ponds, p.pond_id, activeSnap, "good_email_have").value,
-    addr: resolvePondField(ponds, p.pond_id, activeSnap, "full_address_have").value,
-    ylopo: resolvePondField(ponds, p.pond_id, activeSnap, "ylopo_link_have").value,
-    alert: resolvePondField(ponds, p.pond_id, activeSnap, "effective_seller_alert_have").value,
-    rem: remainingForScope(
-      resolvePondField(ponds, p.pond_id, activeSnap, "remaining_tx").value,
-      resolvePondField(ponds, p.pond_id, activeSnap, "remaining_excl_unsynced").value,
-      resolvePondField(ponds, p.pond_id, activeSnap, "remaining_non_tx").value,
-      scope,
-    ),
-    has: resolvePondField(ponds, p.pond_id, activeSnap, "remaining_has_ylopo_link").value,
-    needs: resolvePondField(ponds, p.pond_id, activeSnap, "remaining_needs_ylopo_add").value,
-  })) : agentTableRows.map((a) => ({
-    id: String(a.fub_user_id),
-    name: agentDisplayName(a),
-    owner: a.fub_role,
-    total: resolveAgentField(agents, a.fub_user_id, activeSnap, "total_contacts").value,
-    email: resolveAgentField(agents, a.fub_user_id, activeSnap, "good_email_have").value,
-    addr: resolveAgentField(agents, a.fub_user_id, activeSnap, "full_address_have").value,
-    ylopo: resolveAgentField(agents, a.fub_user_id, activeSnap, "ylopo_link_have").value,
-    alert: resolveAgentField(agents, a.fub_user_id, activeSnap, "effective_seller_alert_have").value,
-    rem: remainingForScope(
-      resolveAgentField(agents, a.fub_user_id, activeSnap, "remaining_tx").value,
-      resolveAgentField(agents, a.fub_user_id, activeSnap, "remaining_excl_unsynced").value,
-      resolveAgentField(agents, a.fub_user_id, activeSnap, "remaining_non_tx").value,
-      scope,
-    ),
-    has: resolveAgentField(agents, a.fub_user_id, activeSnap, "remaining_has_ylopo_link").value,
-    needs: resolveAgentField(agents, a.fub_user_id, activeSnap, "remaining_needs_ylopo_add").value,
-  }))).filter((r) => r.name.toLowerCase().includes(tableQuery.trim().toLowerCase()));
+  const blankNums = (): Pick<TelemetryRow, (typeof SHARED_NUMERIC_FIELDS)[number]> => {
+    const out = {} as Pick<TelemetryRow, (typeof SHARED_NUMERIC_FIELDS)[number]>;
+    for (const field of SHARED_NUMERIC_FIELDS) out[field] = null;
+    return out;
+  };
 
-  const sortedRows = [...tableRows].sort((a, b) => {
-    const dir = sortDir === "asc" ? 1 : -1;
-    const av = (a as Record<string, unknown>)[sortKey];
-    const bv = (b as Record<string, unknown>)[sortKey];
-    if (typeof av === "string" || typeof bv === "string") return String(av ?? "").localeCompare(String(bv ?? "")) * dir;
-    const an = asNum(av);
-    const bn = asNum(bv);
-    if (an == null && bn == null) return 0;
-    if (an == null) return 1;
-    if (bn == null) return -1;
-    return (an - bn) * dir;
+  const pondTelemetry: TelemetryRow[] = pondSource.map((p) => {
+    const nums = blankNums();
+    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolvePondField(ponds, p.pond_id, activeSnap, field).value;
+    const rem = remainingForScope(nums.remaining_tx, nums.remaining_excl_unsynced, nums.remaining_non_tx, scope);
+    return {
+      id: String(p.pond_id),
+      name: p.pond_name,
+      tier: tierFrom(readinessPct(nums.effective_seller_alert_have, nums.remaining_tx), nums.remaining_tx),
+      fub_status: null,
+      fub_role: null,
+      fub_user_id: null,
+      pond_owner: p.pond_owner,
+      pond_id: p.pond_id,
+      remaining: rem,
+      ...nums,
+    };
+  });
+  const agentTelemetry: TelemetryRow[] = agentSource.map((a) => {
+    const nums = blankNums();
+    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolveAgentField(agents, a.fub_user_id, activeSnap, field).value;
+    const rem = remainingForScope(nums.remaining_tx, nums.remaining_excl_unsynced, nums.remaining_non_tx, scope);
+    return {
+      id: String(a.fub_user_id),
+      name: agentDisplayName(a),
+      tier: tierFrom(readinessPct(nums.effective_seller_alert_have, nums.remaining_tx), nums.remaining_tx),
+      fub_status: a.fub_status,
+      fub_role: a.fub_role,
+      fub_user_id: a.fub_user_id,
+      pond_owner: null,
+      pond_id: null,
+      remaining: rem,
+      ...nums,
+    };
+  });
+  const sourceRows = telemetryKind === "PONDS" ? pondTelemetry : agentTelemetry;
+  const statusChoices = statusOptions(distinctText(agentTelemetry.map((r) => r.fub_status)));
+  const roleChoices = distinctText(agentTelemetry.map((r) => r.fub_role));
+  const ownerChoices = distinctText(pondTelemetry.map((r) => r.pond_owner));
+  const q = tableQuery.trim().toLowerCase();
+  const chipNumeric = quickChips.map(chipFilter);
+  const tableRows = sourceRows.filter((r) => {
+    if (q && !r.name.toLowerCase().includes(q) && !(r.pond_owner ?? "").toLowerCase().includes(q) && !(r.fub_role ?? "").toLowerCase().includes(q)) return false;
+    if (telemetryKind === "AGENTS" && statusFilter && (r.fub_status ?? "") !== statusFilter) return false;
+    if (telemetryKind === "AGENTS" && roleFilter && (r.fub_role ?? "") !== roleFilter) return false;
+    if (telemetryKind === "PONDS" && ownerFilter && (r.pond_owner ?? "") !== ownerFilter) return false;
+    if (tierFilter && r.tier !== tierFilter) return false;
+    if (!numericFilters.every((f) => matchesNumeric(r, f))) return false;
+    if (!chipNumeric.every((f) => matchesNumeric(r, f))) return false;
+    return true;
+  });
+  const sortedRows = [...tableRows].sort((a, b) => compareTelemetry(a, b, sortKey, sortDir === "asc" ? 1 : -1));
+  const activeFilterCount = filterSignature({
+    query: tableQuery,
+    status: telemetryKind === "AGENTS" ? statusFilter : "",
+    role: telemetryKind === "AGENTS" ? roleFilter : "",
+    owner: telemetryKind === "PONDS" ? ownerFilter : "",
+    tier: tierFilter,
+    numeric: numericFilters,
+    chips: quickChips,
   });
 
   const toggleSort = (key: string) => {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else { setSortKey(key); setSortDir(key === "name" ? "asc" : "desc"); }
+    else { setSortKey(key); setSortDir(key === "name" || key === "tier" || key === "fub_status" || key === "fub_role" || key === "pond_owner" ? "asc" : "desc"); }
   };
+
+  const resetFilters = () => {
+    setTableQuery("");
+    setStatusFilter("");
+    setRoleFilter("");
+    setOwnerFilter("");
+    setTierFilter(null);
+    setNumericFilters([]);
+    setQuickChips([]);
+    setNumValue("0");
+  };
+
+  const applyPreset = (preset: ColumnPreset) => {
+    const next = presetColumns(telemetryKind, preset);
+    if (telemetryKind === "PONDS") { setPondCols(next); setPondPreset(preset); }
+    else { setAgentCols(next); setAgentPreset(preset); }
+    if (!next.includes(sortKey as TelemetryColId)) setSortKey("name");
+  };
+
+  const toggleColumn = (id: TelemetryColId) => {
+    if (id === "name") return;
+    const cur = telemetryKind === "PONDS" ? pondCols : agentCols;
+    const next = cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id];
+    const ordered = ["name" as TelemetryColId, ...allCols.map((c) => c.id).filter((c) => c !== "name" && next.includes(c))];
+    if (telemetryKind === "PONDS") { setPondCols(ordered); setPondPreset("custom"); }
+    else { setAgentCols(ordered); setAgentPreset("custom"); }
+    if (!ordered.includes(sortKey as TelemetryColId)) setSortKey("name");
+  };
+
+  const addNumericFilter = () => {
+    const value = parseThreshold(numValue);
+    if (value == null) return;
+    setNumericFilters((cur) => upsertNumericFilter(cur, { field: numField, op: numOp, value }));
+  };
+
+  const cellText = (row: TelemetryRow, id: TelemetryColId) => {
+    const meta = columnMeta(telemetryKind, scope, id);
+    if (!meta) return "—";
+    if (meta.kind === "text") {
+      if (id === "tier") return tierMeta(row.tier)?.label ?? "—";
+      const t = rowText(row, id);
+      return t || "—";
+    }
+    if (meta.kind === "id") {
+      const n = rowNumber(row, id);
+      return n == null ? "—" : String(n);
+    }
+    return fmtCount(rowNumber(row, id));
+  };
+
+  const waterfallRows = breakdown.filter((b) => b.section === "broad_24438_waterfall").sort((a, b) => a.sort_order - b.sort_order);
+  const cutRows = breakdown.filter((b) => b.section === "broad_24438_cuts").sort((a, b) => a.sort_order - b.sort_order);
+  const defNeedle = defQuery.trim().toLowerCase();
+  const visibleDefs = definitions
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .filter((d) => !defNeedle || d.term.toLowerCase().includes(defNeedle) || d.plain_english.toLowerCase().includes(defNeedle) || d.exact_rule.toLowerCase().includes(defNeedle));
 
   const waterfall = breakdown.filter((b) => b.section === "broad_24438_waterfall" || b.section === "actionable_funnel" || b.section === "tx_chunking" || b.section === "sweep_outcome" || b.section === "broad_24438_cuts");
   const sections = [...new Set(waterfall.map((b) => b.section))];
@@ -695,7 +827,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               <h2>Fleet Readiness</h2>
               <div className="fleet-strip">
                 {fleet.map((f) => (
-                  <button key={f.id} type="button" className={"fleet-cell" + (tierFilter === f.id ? " on" : "")} onClick={() => { setTableKind("AGENTS"); setTierFilter((cur) => cur === f.id ? null : f.id); }}>
+                  <button key={f.id} type="button" className={"fleet-cell" + (tierFilter === f.id ? " on" : "")} onClick={() => { setTableKind("AGENTS"); setTierFilter((cur) => cur === f.id ? null : f.id); setColumnsOpen(false); }}>
                     <img src={assetUrl(f.asset)} alt="" width={36} height={36} />
                     <b className="ck-num">{f.count}</b>
                     <span className="ck-placard">{f.label}</span>
@@ -739,52 +871,308 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               ))}
             </div>
             <div className="recon-panel">
-              <h2>Telemetry Table</h2>
-              <div className="rocker">
-                <button type="button" className={tableKind === "PONDS" ? "on" : ""} onClick={() => setTableKind("PONDS")}>PONDS</button>
-                <button type="button" className={tableKind === "AGENTS" ? "on" : ""} onClick={() => setTableKind("AGENTS")}>AGENTS</button>
-              </div>
-              <input className="recon-search" value={tableQuery} onChange={(e) => setTableQuery(e.target.value)} placeholder={tableKind === "PONDS" ? "Search ponds" : "Search agents"} />
-              <div className="recon-tablewrap" style={{ marginTop: 10 }}>
-                <table>
-                  <thead>
-                    <tr>
-                      {[["name", tableKind === "PONDS" ? "Pond" : "Agent"], ["total", "Contacts"], ["email", "Email"], ["addr", "Address"], ["ylopo", "Ylopo"], ["alert", "Alerts"], ["rem", scope === "tx" ? "TX left" : "All left"], ["has", "Has link"], ["needs", "Needs add"]].map(([k, lab]) => (
-                        <th key={k} className={k === "name" ? "" : "num"} onClick={() => toggleSort(k)}>{lab}{sortKey === k ? (sortDir === "asc" ? " ↑" : " ↓") : ""}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedRows.map((r) => (
-                      <tr key={r.id}>
-                        <td>{r.name}</td>
-                        <td className="num">{fmtCount(r.total)}</td>
-                        <td className="num">{fmtCount(r.email)}</td>
-                        <td className="num">{fmtCount(r.addr)}</td>
-                        <td className="num">{fmtCount(r.ylopo)}</td>
-                        <td className="num">{fmtCount(r.alert)}</td>
-                        <td className="num">{fmtCount(r.rem)}</td>
-                        <td className="num">{fmtCount(r.has)}</td>
-                        <td className="num">{fmtCount(r.needs)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="recon-cards">
-                {sortedRows.map((r) => (
-                  <article key={r.id} className="recon-card">
-                    <h3>{r.name}</h3>
-                    <dl>
-                      <dt>Contacts</dt><dd className="ck-num">{fmtCount(r.total)}</dd>
-                      <dt>Alerts</dt><dd className="ck-num">{fmtCount(r.alert)}</dd>
-                      <dt>{scope === "tx" ? "TX remaining" : "All remaining"}</dt><dd className="ck-num">{fmtCount(r.rem)}</dd>
-                      <dt>Has Ylopo Link</dt><dd className="ck-num">{fmtCount(r.has)}</dd>
-                      <dt>Needs Ylopo Add</dt><dd className="ck-num">{fmtCount(r.needs)}</dd>
-                    </dl>
-                  </article>
+              <h2>{tableKind === "RECON" ? "24,438 Reconciliation" : tableKind === "DEFINITIONS" ? "Definitions" : "Telemetry Table"}</h2>
+              <div className="rocker" role="tablist" aria-label="Leadership reference tabs">
+                {(["PONDS", "AGENTS", "RECON", "DEFINITIONS"] as LeadershipTable[]).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={tableKind === tab}
+                    className={tableKind === tab ? "on" : ""}
+                    onClick={() => { setTableKind(tab); setColumnsOpen(false); }}
+                  >
+                    {tab === "RECON" ? "24,438 RECON" : tab}
+                  </button>
                 ))}
               </div>
+
+              {isTelemetryTab(tableKind) ? (
+                <>
+                  <div className="recon-filterbar">
+                    <div className="recon-filter-row">
+                      <input className="recon-search" value={tableQuery} onChange={(e) => setTableQuery(e.target.value)} placeholder={tableKind === "PONDS" ? "Search ponds" : "Search agents"} />
+                      {tableKind === "AGENTS" ? (
+                        <>
+                          <label className="recon-filter">
+                            <span className="ck-placard">Status</span>
+                            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                              <option value="">All</option>
+                              {statusChoices.map((s) => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                          </label>
+                          <label className="recon-filter">
+                            <span className="ck-placard">Role</span>
+                            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                              <option value="">All</option>
+                              {roleChoices.map((s) => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                          </label>
+                        </>
+                      ) : (
+                        <label className="recon-filter">
+                          <span className="ck-placard">Pond Owner</span>
+                          <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
+                            <option value="">All</option>
+                            {ownerChoices.map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <label className="recon-filter">
+                        <span className="ck-placard">Tier</span>
+                        <select value={tierFilter ?? ""} onChange={(e) => setTierFilter((e.target.value || null) as TierId | null)}>
+                          <option value="">All</option>
+                          {TIERS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" className={"recon-chipbtn" + (columnsOpen ? " on" : "")} onClick={() => setColumnsOpen((o) => !o)}>Columns</button>
+                      <button type="button" className="recon-chipbtn" onClick={resetFilters} disabled={activeFilterCount === 0}>Reset Filters</button>
+                    </div>
+                    <div className="recon-chiprow" aria-label="Quick numeric filters">
+                      {QUICK_CHIPS.map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          className={"recon-chip" + (quickChips.includes(chip.id) ? " on" : "")}
+                          onClick={() => setQuickChips((cur) => cur.includes(chip.id) ? cur.filter((id) => id !== chip.id) : [...cur, chip.id])}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="recon-numfilter">
+                      <span className="ck-placard">Numeric filter</span>
+                      <select value={numField} onChange={(e) => setNumField(e.target.value as NumericField)} aria-label="Numeric filter column">
+                        {NUMERIC_FILTER_FIELDS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                      </select>
+                      <select value={numOp} onChange={(e) => setNumOp(e.target.value as NumericOp)} aria-label="Numeric filter operator">
+                        <option value=">=">≥ min</option>
+                        <option value="<=">≤ max</option>
+                      </select>
+                      <input value={numValue} onChange={(e) => setNumValue(e.target.value)} inputMode="decimal" aria-label="Numeric filter value" />
+                      <button type="button" className="recon-chipbtn" onClick={addNumericFilter}>Add / Set</button>
+                    </div>
+                    {activeFilterCount > 0 ? (
+                      <div className="recon-activefilters">
+                        <span className="ck-placard">{activeFilterCount} filter{activeFilterCount === 1 ? "" : "s"} active</span>
+                        {numericFilters.map((f) => (
+                          <button key={`${f.field}-${f.op}`} type="button" className="recon-chip on" onClick={() => setNumericFilters((cur) => cur.filter((x) => !(x.field === f.field && x.op === f.op)))}>
+                            {NUMERIC_FILTER_FIELDS.find((n) => n.id === f.field)?.label ?? f.field} {f.op} {f.value} ×
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {columnsOpen ? (
+                      <div className="recon-colpicker" role="dialog" aria-label="Column picker">
+                        <div className="recon-chiprow">
+                          {COLUMN_PRESETS.map((p) => (
+                            <button key={p.id} type="button" className={"recon-chip" + (columnPreset === p.id ? " on" : "")} onClick={() => applyPreset(p.id)}>{p.label}</button>
+                          ))}
+                        </div>
+                        <div className="recon-colgrid">
+                          {allCols.map((col) => (
+                            <label key={col.id} className={"recon-colopt" + (col.id === "name" ? " locked" : "")}>
+                              <input
+                                type="checkbox"
+                                checked={visibleCols.includes(col.id)}
+                                disabled={col.id === "name"}
+                                onChange={() => toggleColumn(col.id)}
+                              />
+                              {col.label}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="recon-summarystrip">
+                      <span className="ck-num">Showing {sortedRows.length} of {sourceRows.length}</span>
+                      {activeFilterCount > 0 ? <span className="ck-placard">Filtered totals below</span> : <span className="ck-placard">All rows</span>}
+                    </div>
+                  </div>
+                  <div className="recon-tablewrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          {shownCols.map((col) => (
+                            <th key={col.id} className={col.kind === "text" ? "" : "num"} onClick={() => toggleSort(col.id)}>
+                              {col.label}{sortKey === col.id ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sortedRows.map((r) => (
+                          <tr key={r.id}>
+                            {shownCols.map((col) => (
+                              <td key={col.id} className={col.kind === "text" ? "" : "num"}>{cellText(r, col.id)}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr>
+                          {shownCols.map((col, i) => (
+                            <td key={col.id} className={col.kind === "text" ? "" : "num"}>
+                              {i === 0 ? `Totals · ${sortedRows.length}` : col.kind === "num" ? fmtCount(sumColumn(sortedRows, col.id)) : "—"}
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  <div className="recon-cards">
+                    {sortedRows.map((r) => (
+                      <article key={r.id} className="recon-card">
+                        <h3>{r.name}</h3>
+                        <dl>
+                          {shownCols.filter((c) => c.id !== "name").map((col) => (
+                            <div key={col.id} className="recon-card-pair">
+                              <dt>{col.label}</dt>
+                              <dd className="ck-num">{cellText(r, col.id)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </article>
+                    ))}
+                    <article className="recon-card recon-card-total">
+                      <h3>Filtered totals · {sortedRows.length} of {sourceRows.length}</h3>
+                      <dl>
+                        {shownCols.filter((c) => c.kind === "num").map((col) => (
+                          <div key={col.id} className="recon-card-pair">
+                            <dt>{col.label}</dt>
+                            <dd className="ck-num">{fmtCount(sumColumn(sortedRows, col.id))}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </article>
+                  </div>
+                </>
+              ) : null}
+
+              {tableKind === "RECON" ? (
+                <div className="recon-ref">
+                  <div className="ck-placard">Waterfall · broad_24438_waterfall</div>
+                  <div className="recon-tablewrap recon-refwrap">
+                    <table className="recon-reftable">
+                      <thead>
+                        <tr>
+                          <th>Step</th>
+                          <th className="num">Contacts</th>
+                          <th className="num">% of base</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {waterfallRows.map((r) => {
+                          const val = breakdownNum(r, "value") ?? breakdownNum(r, "dec23_value");
+                          const tone = waterfallTone(r);
+                          return (
+                            <tr key={r.id} className={tone ? `wf-${tone}` : ""}>
+                              <td>{r.label}</td>
+                              <td className="num">{fmtCount(val)}</td>
+                              <td className="num">{fmtPct(breakdownPct(r))}</td>
+                              <td className="recon-note">{r.notes ?? "—"}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="recon-cards recon-refcards">
+                    {waterfallRows.map((r) => {
+                      const val = breakdownNum(r, "value") ?? breakdownNum(r, "dec23_value");
+                      const tone = waterfallTone(r);
+                      return (
+                        <article key={r.id} className={"recon-card" + (tone ? ` wf-${tone}` : "")}>
+                          <h3>{r.label}</h3>
+                          <dl>
+                            <div className="recon-card-pair"><dt>Contacts</dt><dd className="ck-num">{fmtCount(val)}</dd></div>
+                            <div className="recon-card-pair"><dt>% of base</dt><dd className="ck-num">{fmtPct(breakdownPct(r))}</dd></div>
+                          </dl>
+                          <p className="recon-note">{r.notes ?? "—"}</p>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <div className="ck-placard" style={{ marginTop: 14 }}>Additional 24,438 cuts · broad_24438_cuts</div>
+                  <div className="recon-tablewrap recon-refwrap">
+                    <table className="recon-reftable">
+                      <thead>
+                        <tr>
+                          <th>Cut</th>
+                          <th className="num">Contacts</th>
+                          <th className="num">%</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {cutRows.map((r) => {
+                          const val = breakdownNum(r, "value") ?? breakdownNum(r, "dec23_value");
+                          return (
+                            <tr key={r.id}>
+                              <td>{r.label}</td>
+                              <td className="num">{fmtCount(val)}</td>
+                              <td className="num">{fmtPct(breakdownPct(r))}</td>
+                              <td className="recon-note">{r.notes ?? "—"}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="recon-cards recon-refcards">
+                    {cutRows.map((r) => {
+                      const val = breakdownNum(r, "value") ?? breakdownNum(r, "dec23_value");
+                      return (
+                        <article key={r.id} className="recon-card">
+                          <h3>{r.label}</h3>
+                          <dl>
+                            <div className="recon-card-pair"><dt>Contacts</dt><dd className="ck-num">{fmtCount(val)}</dd></div>
+                            <div className="recon-card-pair"><dt>%</dt><dd className="ck-num">{fmtPct(breakdownPct(r))}</dd></div>
+                          </dl>
+                          <p className="recon-note">{r.notes ?? "—"}</p>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {tableKind === "DEFINITIONS" ? (
+                <div className="recon-ref">
+                  <input className="recon-search" value={defQuery} onChange={(e) => setDefQuery(e.target.value)} placeholder="Search metrics, definitions, or field rules" />
+                  <div className="ck-placard" style={{ margin: "10px 0" }}>{visibleDefs.length} of {definitions.length} terms</div>
+                  <div className="recon-tablewrap recon-refwrap">
+                    <table className="recon-reftable">
+                      <thead>
+                        <tr>
+                          <th>Metric / Term</th>
+                          <th>Plain-English Definition</th>
+                          <th>Exact Filter / Field Rule</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleDefs.map((d) => (
+                          <tr key={d.id}>
+                            <td>{d.term}</td>
+                            <td className="recon-note">{d.plain_english}</td>
+                            <td><code className="recon-rule">{d.exact_rule}</code></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="recon-cards recon-defcards">
+                    {visibleDefs.map((d) => (
+                      <article key={d.id} className="recon-card">
+                        <h3>{d.term}</h3>
+                        <p className="recon-note">{d.plain_english}</p>
+                        <code className="recon-rule">{d.exact_rule}</code>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </>
         ) : null}
