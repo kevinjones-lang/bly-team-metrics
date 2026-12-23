@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Database Reconciliation 2027 mission crest">
+<title>Database Reconciliation 2027 mission crest</title>
+<defs>
+  <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#E1BA62"/><stop offset=".45" stop-color="#C0A062"/><stop offset="1" stop-color="#8E7440"/>
+  </linearGradient>
+  <linearGradient id="brassRim" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#F0D48A"/><stop offset=".35" stop-color="#C0A062"/><stop offset=".7" stop-color="#E1BA62"/><stop offset="1" stop-color="#8A7040"/>
+  </linearGradient>
+  <radialGradient id="enamel" cx=".38" cy=".32" r=".8">
+    <stop offset="0" stop-color="#0A63B5"/><stop offset=".6" stop-color="#00519B"/><stop offset="1" stop-color="#003A70"/>
+  </radialGradient>
+  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity=".28"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <clipPath id="faceClip"><circle cx="128" cy="128" r="40"/></clipPath>
+</defs>
+<g transform="translate(128 128) scale(1.085) translate(-128 -128)">
+<!-- wings -->
+<g fill="url(#brass)" stroke="#12151C" stroke-width="3.5" stroke-linejoin="round">
+  <path d="M137,113 C162,105 192,102 223,106 C225,107 225,111 222,112 L208,117 L218,118 C220,119 219,123 216,124 L200,129 L209,131 C211,132 210,136 207,137 L186,141 C168,144 150,143 137,139 Z"/>
+  <path d="M137,113 C162,105 192,102 223,106 C225,107 225,111 222,112 L208,117 L218,118 C220,119 219,123 216,124 L200,129 L209,131 C211,132 210,136 207,137 L186,141 C168,144 150,143 137,139 Z" transform="translate(256 0) scale(-1 1)"/>
+</g>
+<g fill="none" stroke="#12151C" stroke-width="3" stroke-linecap="round" opacity=".55">
+  <path d="M152,122 C172,118 190,116 206,116"/>
+  <path d="M152,132 C168,130 182,129 194,129"/>
+  <path d="M152,122 C172,118 190,116 206,116" transform="translate(256 0) scale(-1 1)"/>
+  <path d="M152,132 C168,130 182,129 194,129" transform="translate(256 0) scale(-1 1)"/>
+</g>
+<!-- central compass dial -->
+<circle cx="128" cy="128" r="54" fill="#12151C"/>
+<circle cx="128" cy="128" r="50.5" fill="url(#brassRim)"/>
+<circle cx="128" cy="128" r="43.5" fill="#12151C"/>
+<circle cx="128" cy="128" r="40" fill="url(#enamel)"/>
+<ellipse cx="128" cy="108" rx="34" ry="17" fill="url(#sheen)" clip-path="url(#faceClip)"/>
+<!-- cardinal ticks -->
+<g stroke="#E1BA62" stroke-width="5" stroke-linecap="butt">
+  <line x1="128" y1="90" x2="128" y2="100"/>
+  <line x1="128" y1="166" x2="128" y2="156"/>
+  <line x1="90" y1="128" x2="100" y2="128"/>
+  <line x1="166" y1="128" x2="156" y2="128"/>
+</g>
+<!-- compass needle -->
+<path d="M128,101 L137,128 L128,155 L119,128 Z" fill="#12151C" opacity=".0"/>
+<path d="M128,101 L136.5,128 L128,128 Z" fill="#F0D48A"/>
+<path d="M128,101 L119.5,128 L128,128 Z" fill="#E1BA62"/>
+<path d="M128,155 L136.5,128 L128,128 Z" fill="#A8B0BE"/>
+<path d="M128,155 L119.5,128 L128,128 Z" fill="#D5DAE2"/>
+<circle cx="128" cy="128" r="4.5" fill="#12151C"/>
+<circle cx="128" cy="128" r="2.2" fill="#E1BA62"/>
+</g>
+</svg>

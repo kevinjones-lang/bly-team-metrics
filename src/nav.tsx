@@ -13,6 +13,7 @@ import KevinMls from "./KevinMls";
 import Listings from "./listings/Listings";
 import Referrals from "./referrals/Referrals";
 import { useAgent, TeamOnly } from "./agent";
+import DbReconciliation2027 from "./DbReconciliation2027";
 
 function RecruitingGate({ data }: { data: any }) { const { agent } = useAgent(); return agent ? <div className="page-body"><h1 className="page-title serif">Recruiting Dynamics</h1><TeamOnly what="Recruiting Dynamics" /></div> : <Recruiting data={data} />; }
 function BudgetGate({ data }: { data: any }) { const { agent } = useAgent(); return agent ? <div className="page-body"><h1 className="page-title serif">2027 Budget vs Actual</h1><TeamOnly what="2027 Budget vs Actual" /></div> : <Budget data={data} />; }
@@ -48,4 +49,5 @@ export const NAV: NavItem[] = [
   { id: "zillow", label: "Zillow", hint: "Tableau Preferred mirror", render: (p) => <Zillow data={p?.zillow} /> },
   { id: "ylopo", label: "Ylopo", hint: "Cost and outcome totals", render: (p) => <Ylopo data={p?.ylopo} /> },
   { id: "recruiting", label: "Recruiting Dynamics", hint: "Agent recruiting funnel", render: (p) => <RecruitingGate data={p?.recruiting} /> },
+  { id: "db-reconciliation-2027", label: "DB Recon 2027", hint: "Database Reconciliation 2027 cockpit", render: () => <DbReconciliation2027 /> },
 ];
