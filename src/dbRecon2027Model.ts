@@ -1,0 +1,393 @@
+/** Database Reconciliation 2027 — null-safe metrics, tiers, and view models. Never coerce null to 0. */
+
+export type SnapshotKey = "dec07" | "dec18" | "dec23" | "current";
+export type ReconMode = "TEAM" | "AGENT" | "LEADERSHIP";
+export type ScopeMode = "tx" | "all";
+export type DeltaMode = "abs" | "delta";
+export type TierId = "preflight" | "taxi" | "climb" | "cruise" | "mission-ready";
+export type LeadershipTable = "PONDS" | "AGENTS";
+
+export type TeamRow = {
+  snapshot_key: string;
+  snapshot_label: string;
+  snapshot_date: string | null;
+  sort_order: number;
+  is_locked: boolean;
+  total_contacts: number | null;
+  good_email: number | null;
+  full_address: number | null;
+  ylopo_link: number | null;
+  seller_report_fub: number | null;
+  effective_seller_alert: number | null;
+  good_email_and_address: number | null;
+  strict_actionable: number | null;
+  remaining_actionable_all_states: number | null;
+  remaining_actionable_tx: number | null;
+  remaining_non_tx: number | null;
+  direct_assigned_contacts: number | null;
+  pond_contacts: number | null;
+  notes: string | null;
+  source: string;
+  updated_at: string;
+};
+
+export type AgentRow = {
+  snapshot_key: string;
+  fub_user_id: number;
+  sheet_name: string;
+  agent_id: string | null;
+  agents_full_name: string | null;
+  match_status: string;
+  fub_status: string | null;
+  fub_role: string | null;
+  total_contacts: number | null;
+  good_email_have: number | null;
+  good_email_missing: number | null;
+  full_address_have: number | null;
+  full_address_missing: number | null;
+  ylopo_link_have: number | null;
+  ylopo_link_missing: number | null;
+  seller_report_have: number | null;
+  seller_report_missing: number | null;
+  effective_seller_alert_have: number | null;
+  effective_seller_alert_missing: number | null;
+  actionable: number | null;
+  remaining_excl_unsynced: number | null;
+  remaining_has_ylopo_link: number | null;
+  remaining_needs_ylopo_add: number | null;
+  remaining_tx: number | null;
+  remaining_non_tx: number | null;
+  tx_remaining_delta_vs_dec23: number | null;
+  source: string;
+  updated_at: string;
+};
+
+export type PondRow = {
+  snapshot_key: string;
+  pond_id: number;
+  pond_name: string;
+  pond_owner: string | null;
+  total_contacts: number | null;
+  good_email_have: number | null;
+  good_email_missing: number | null;
+  full_address_have: number | null;
+  full_address_missing: number | null;
+  ylopo_link_have: number | null;
+  ylopo_link_missing: number | null;
+  seller_report_have: number | null;
+  seller_report_missing: number | null;
+  effective_seller_alert_have: number | null;
+  effective_seller_alert_missing: number | null;
+  actionable: number | null;
+  remaining_excl_unsynced: number | null;
+  remaining_has_ylopo_link: number | null;
+  remaining_needs_ylopo_add: number | null;
+  remaining_tx: number | null;
+  remaining_non_tx: number | null;
+  tx_remaining_delta_vs_dec23: number | null;
+  source: string;
+  updated_at: string;
+};
+
+export type SpendRow = {
+  vendor_key: string;
+  vendor_label: string;
+  period: string | null;
+  spend_usd: number | string | null;
+  contacts_enhanced: number | null;
+  cost_per_contact_enhanced: number | string | null;
+  status: string | null;
+  notes: string | null;
+  sort_order: number;
+  source: string;
+  updated_at: string;
+};
+
+export type BreakdownRow = {
+  id: number;
+  section: string;
+  segment_group: string | null;
+  label: string;
+  snapshot_key: string | null;
+  dec07_value: number | string | null;
+  dec23_value: number | string | null;
+  value: number | string | null;
+  pct_of_total: number | string | null;
+  pct_of_base: number | string | null;
+  synced_in_fub: number | null;
+  still_blank_in_fub: number | null;
+  notes: string | null;
+  sort_order: number;
+  source: string;
+  updated_at: string;
+};
+
+export type ReconFixture = {
+  isStaff: boolean;
+  team: TeamRow[];
+  agents: AgentRow[];
+  ponds: PondRow[];
+  spend: SpendRow[];
+  breakdown: BreakdownRow[];
+};
+
+export type ResolvedNum = { value: number | null; fallback: boolean };
+
+export const SNAPSHOTS: { key: SnapshotKey; label: string; short: string; angle: number }[] = [
+  { key: "dec07", label: "Dec 7 Baseline", short: "DEC 7", angle: -135 },
+  { key: "dec18", label: "Dec 18 Reference", short: "DEC 18", angle: -45 },
+  { key: "dec23", label: "Dec 23 Actuals", short: "DEC 23", angle: 45 },
+  { key: "current", label: "Current / Live", short: "LIVE", angle: 135 },
+];
+
+export const AGENT_SNAPSHOTS: SnapshotKey[] = ["dec23", "current"];
+
+export const TIERS: { id: TierId; label: string; min: number; max: number; asset: string }[] = [
+  { id: "preflight", label: "PREFLIGHT", min: 0, max: 24.9, asset: "tier-preflight.webp" },
+  { id: "taxi", label: "TAXI & CLEARANCE", min: 25, max: 49.9, asset: "tier-taxi.webp" },
+  { id: "climb", label: "CLIMB", min: 50, max: 74.9, asset: "tier-climb.webp" },
+  { id: "cruise", label: "CRUISE", min: 75, max: 94.9, asset: "tier-cruise.webp" },
+  { id: "mission-ready", label: "MISSION READY", min: 95, max: 100, asset: "tier-mission-ready.webp" },
+];
+
+export const TIER_NEXT: Record<TierId, number | null> = {
+  preflight: 25,
+  taxi: 50,
+  climb: 75,
+  cruise: 95,
+  "mission-ready": null,
+};
+
+export function assetUrl(file: string): string {
+  return `${import.meta.env.BASE_URL}db-recon/${file}`;
+}
+
+export function asNum(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function fmtCount(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return Math.round(v).toLocaleString("en-US");
+}
+
+export function fmtPct(v: number | null | undefined, digits = 1): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return `${v.toFixed(digits)}%`;
+}
+
+export function fmtMoney(v: unknown): string {
+  const n = asNum(v);
+  if (n == null) return "—";
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+export function fmtDelta(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const n = Math.round(v);
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toLocaleString("en-US")}`;
+}
+
+export function pctOf(part: number | null, whole: number | null): number | null {
+  if (part == null || whole == null || whole === 0) return null;
+  return (part / whole) * 100;
+}
+
+export function deltaOf(current: number | null, baseline: number | null): number | null {
+  if (current == null || baseline == null) return null;
+  return current - baseline;
+}
+
+export function deltaPct(current: number | null, baseline: number | null): number | null {
+  if (current == null || baseline == null || baseline === 0) return null;
+  return ((current - baseline) / baseline) * 100;
+}
+
+/** Readiness % = alerts / (alerts + remaining) * 100. Denominator 0 → null (N/A). */
+export function readinessPct(alerts: number | null, remaining: number | null): number | null {
+  if (alerts == null || remaining == null) return null;
+  const denom = alerts + remaining;
+  if (denom === 0) return null;
+  return (alerts / denom) * 100;
+}
+
+export function tierFrom(pct: number | null, remaining: number | null): TierId | null {
+  if (remaining === 0) return "mission-ready";
+  if (pct == null) return null;
+  if (pct >= 95) return "mission-ready";
+  if (pct >= 75) return "cruise";
+  if (pct >= 50) return "climb";
+  if (pct >= 25) return "taxi";
+  return "preflight";
+}
+
+export function tierMeta(id: TierId | null) {
+  if (!id) return null;
+  return TIERS.find((t) => t.id === id) ?? null;
+}
+
+/** Contacts still to clear so remaining work sits at or under the 95% Mission Ready band. Spec example: 1,309. */
+export function contactsToMissionReady(alerts: number | null, remaining: number | null): number | null {
+  if (alerts == null || remaining == null) return null;
+  if (remaining === 0) return 0;
+  const total = alerts + remaining;
+  if (total === 0) return null;
+  const allowed = Math.ceil(total * 0.05);
+  return Math.max(0, remaining - allowed);
+}
+
+export function contactsToNextTier(alerts: number | null, remaining: number | null): { next: TierId | null; need: number | null; nextPct: number | null } {
+  const pct = readinessPct(alerts, remaining);
+  const tier = tierFrom(pct, remaining);
+  if (remaining === 0) return { next: null, need: 0, nextPct: null };
+  if (alerts == null || remaining == null || tier == null) return { next: null, need: null, nextPct: null };
+  const nextPct = TIER_NEXT[tier];
+  if (nextPct == null) return { next: null, need: 0, nextPct: null };
+  const total = alerts + remaining;
+  const targetAlerts = Math.ceil((nextPct / 100) * total);
+  const need = Math.max(0, Math.min(remaining, targetAlerts - alerts));
+  const next = TIERS.find((t) => t.min === nextPct)?.id ?? null;
+  return { next, need, nextPct };
+}
+
+export function teamByKey(rows: TeamRow[], key: SnapshotKey): TeamRow | undefined {
+  return rows.find((r) => r.snapshot_key === key);
+}
+
+export function resolveTeamField(team: TeamRow[], key: SnapshotKey, field: keyof TeamRow): ResolvedNum {
+  const row = teamByKey(team, key);
+  const direct = asNum(row?.[field]);
+  if (direct != null) return { value: direct, fallback: false };
+  if (key === "current") {
+    const locked = asNum(teamByKey(team, "dec23")?.[field]);
+    if (locked != null) return { value: locked, fallback: true };
+  }
+  return { value: null, fallback: false };
+}
+
+export function agentDisplayName(row: AgentRow): string {
+  return (row.agents_full_name && row.agents_full_name.trim()) || row.sheet_name;
+}
+
+export function agentsForSnapshot(rows: AgentRow[], key: SnapshotKey): AgentRow[] {
+  const exact = rows.filter((r) => r.snapshot_key === key);
+  if (exact.length) return exact;
+  if (key === "current") return rows.filter((r) => r.snapshot_key === "dec23");
+  return [];
+}
+
+export function resolveAgentField(rows: AgentRow[], userId: number, key: SnapshotKey, field: keyof AgentRow): ResolvedNum {
+  const row = rows.find((r) => r.fub_user_id === userId && r.snapshot_key === key);
+  const direct = asNum(row?.[field]);
+  if (direct != null) return { value: direct, fallback: false };
+  if (key === "current") {
+    const locked = asNum(rows.find((r) => r.fub_user_id === userId && r.snapshot_key === "dec23")?.[field]);
+    if (locked != null) return { value: locked, fallback: true };
+  }
+  return { value: null, fallback: false };
+}
+
+export function pondsForSnapshot(rows: PondRow[], key: SnapshotKey): PondRow[] {
+  const exact = rows.filter((r) => r.snapshot_key === key);
+  if (exact.length) return exact;
+  if (key === "current" || key === "dec07" || key === "dec18") return rows.filter((r) => r.snapshot_key === "dec23");
+  return [];
+}
+
+export function resolvePondField(rows: PondRow[], pondId: number, key: SnapshotKey, field: keyof PondRow): ResolvedNum {
+  const row = rows.find((r) => r.pond_id === pondId && r.snapshot_key === key);
+  const direct = asNum(row?.[field]);
+  if (direct != null) return { value: direct, fallback: false };
+  if (key !== "dec23") {
+    const locked = asNum(rows.find((r) => r.pond_id === pondId && r.snapshot_key === "dec23")?.[field]);
+    if (locked != null) return { value: locked, fallback: true };
+  }
+  return { value: null, fallback: false };
+}
+
+export function remainingForScope(tx: number | null, all: number | null, nonTx: number | null, scope: ScopeMode): number | null {
+  switch (scope) {
+    case "tx":
+      return tx;
+    case "all":
+      if (all != null) return all;
+      if (tx != null && nonTx != null) return tx + nonTx;
+      return null;
+    default: {
+      const _n: never = scope;
+      return _n;
+    }
+  }
+}
+
+export function uniqueAgents(rows: AgentRow[]): AgentRow[] {
+  const map = new Map<number, AgentRow>();
+  for (const row of rows) {
+    const prev = map.get(row.fub_user_id);
+    if (!prev || row.snapshot_key === "current") map.set(row.fub_user_id, row);
+  }
+  return [...map.values()].sort((a, b) => agentDisplayName(a).localeCompare(agentDisplayName(b)));
+}
+
+export function isActiveAgent(row: AgentRow): boolean {
+  return (row.fub_status ?? "").toLowerCase() === "active";
+}
+
+export function polar(cx: number, cy: number, r: number, angleDeg: number): { x: number; y: number } {
+  const a = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+}
+
+/** 270° arc from 135° to 405° (standard aircraft gauge). */
+export function gaugeArc(cx: number, cy: number, r: number, start = 135, sweep = 270): string {
+  const s = polar(cx, cy, r, start);
+  const e = polar(cx, cy, r, start + sweep);
+  const large = sweep > 180 ? 1 : 0;
+  return `M ${s.x} ${s.y} A ${r} ${r} 0 ${large} 1 ${e.x} ${e.y}`;
+}
+
+export function gaugePoint(cx: number, cy: number, r: number, t: number, start = 135, sweep = 270): { x: number; y: number } {
+  const clamped = Math.max(0, Math.min(1, t));
+  return polar(cx, cy, r, start + clamped * sweep);
+}
+
+export function snapshotIndex(key: SnapshotKey, agentView: boolean): number {
+  const keys = agentView ? AGENT_SNAPSHOTS : SNAPSHOTS.map((s) => s.key);
+  const i = keys.indexOf(key);
+  return i < 0 ? 0 : i;
+}
+
+export function stepSnapshot(key: SnapshotKey, dir: -1 | 1, agentView: boolean): SnapshotKey {
+  const keys = agentView ? AGENT_SNAPSHOTS : SNAPSHOTS.map((s) => s.key);
+  const i = snapshotIndex(key, agentView);
+  const next = Math.max(0, Math.min(keys.length - 1, i + dir));
+  return keys[next] ?? key;
+}
+
+export function clampAgentSnapshot(key: SnapshotKey): SnapshotKey {
+  return key === "dec23" || key === "current" ? key : "dec23";
+}
+
+export function breakdownNum(row: BreakdownRow, field: "value" | "dec07_value" | "dec23_value" | "pct_of_total" | "pct_of_base"): number | null {
+  return asNum(row[field]);
+}
+
+export function sectionLabel(section: string): string {
+  switch (section) {
+    case "actionable_funnel":
+      return "Actionable funnel";
+    case "tx_chunking":
+      return "TX remaining chunks";
+    case "sweep_outcome":
+      return "Dec 18–22 sweep outcome";
+    case "broad_24438_waterfall":
+      return "24,438 hygiene waterfall";
+    case "broad_24438_cuts":
+      return "24,438 cuts";
+    default:
+      return section.replace(/_/g, " ");
+  }
+}
