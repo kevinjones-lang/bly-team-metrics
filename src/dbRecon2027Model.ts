@@ -5,7 +5,7 @@ export type ReconMode = "TEAM" | "AGENT" | "LEADERSHIP";
 export type ScopeMode = "tx" | "all";
 export type DeltaMode = "abs" | "delta";
 export type TierId = "preflight" | "taxi" | "climb" | "cruise" | "mission-ready";
-export type LeadershipTable = "PONDS" | "AGENTS";
+export type LeadershipTable = "PONDS" | "AGENTS" | "RECON" | "DEFINITIONS";
 
 export type TeamRow = {
   snapshot_key: string;
@@ -122,6 +122,16 @@ export type BreakdownRow = {
   updated_at: string;
 };
 
+export type DefinitionRow = {
+  id: number;
+  term: string;
+  plain_english: string;
+  exact_rule: string;
+  sort_order: number;
+  source: string;
+  updated_at: string;
+};
+
 export type ReconFixture = {
   isStaff: boolean;
   team: TeamRow[];
@@ -129,6 +139,7 @@ export type ReconFixture = {
   ponds: PondRow[];
   spend: SpendRow[];
   breakdown: BreakdownRow[];
+  definitions?: DefinitionRow[];
 };
 
 export type ResolvedNum = { value: number | null; fallback: boolean };
@@ -389,5 +400,35 @@ export function sectionLabel(section: string): string {
       return "24,438 cuts";
     default:
       return section.replace(/_/g, " ");
+  }
+}
+
+export function breakdownPct(row: BreakdownRow): number | null {
+  return breakdownNum(row, "pct_of_base") ?? breakdownNum(row, "pct_of_total");
+}
+
+export type WaterfallTone = "start" | "subtotal" | "final" | "deduct" | "";
+
+export function waterfallTone(row: BreakdownRow): WaterfallTone {
+  const value = breakdownNum(row, "value") ?? breakdownNum(row, "dec23_value");
+  if ((value ?? 0) < 0) return "deduct";
+  if (/^Starting Broad Count/i.test(row.label)) return "start";
+  if (/^Subtotal/i.test(row.label)) return "subtotal";
+  if (/Strict Actionable|Genuinely Remaining Actionable/i.test(row.label)) return "final";
+  return "";
+}
+
+export function isTelemetryTab(tab: LeadershipTable): tab is "PONDS" | "AGENTS" {
+  switch (tab) {
+    case "PONDS":
+    case "AGENTS":
+      return true;
+    case "RECON":
+    case "DEFINITIONS":
+      return false;
+    default: {
+      const _n: never = tab;
+      return _n;
+    }
   }
 }
