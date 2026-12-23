@@ -1,4 +1,4 @@
-/** Spreadsheet-style telemetry columns, presets, and filters for LEADERSHIP tables. */
+/** Spreadsheet-style telemetry columns, presets, and filters for staff PONDS and AGENTS tables. */
 
 import { asNum, type ScopeMode, type TierId } from "./dbRecon2027Model";
 

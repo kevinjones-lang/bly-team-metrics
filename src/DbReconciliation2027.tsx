@@ -20,11 +20,14 @@ import {
   fmtDelta,
   fmtMoney,
   fmtPct,
+  fullDatabaseMetrics,
   gaugeArc,
   gaugePoint,
   isActiveAgent,
   isTelemetryTab,
   pctOf,
+  planStatusLabel,
+  planSummary,
   pondsForSnapshot,
   readinessPct,
   remainingForScope,
@@ -38,17 +41,20 @@ import {
   tierMeta,
   uniqueAgents,
   waterfallTone,
+  asPlanStatus,
   type AgentRow,
   type BreakdownRow,
   type DefinitionRow,
   type DeltaMode,
-  type LeadershipTable,
+  type FullDbMetric,
+  type PlanRow,
   type PondRow,
   type ReconFixture,
   type ReconMode,
   type ScopeMode,
   type SnapshotKey,
   type SpendRow,
+  type StaffTable,
   type TeamRow,
   type TierId,
 } from "./dbRecon2027Model";
@@ -142,13 +148,57 @@ function Gauge(props: {
   );
 }
 
-function Switch(props: { label: string; on: boolean; onLabel: string; offLabel: string; onToggle: () => void }) {
+function Switch(props: { label: string; on: boolean; onLabel: string; offLabel: string; onToggle: () => void; tip?: string }) {
   return (
-    <button type="button" className="recon-switch" role="switch" aria-checked={props.on} aria-label={props.label} onClick={props.onToggle}>
+    <button type="button" className="recon-switch" role="switch" aria-checked={props.on} aria-label={props.label} title={props.tip ?? props.label} onClick={props.onToggle}>
       <span className="ck-placard">{props.label}</span>
       <span className="recon-bat" aria-hidden />
       <b>{props.on ? props.onLabel : props.offLabel}</b>
     </button>
+  );
+}
+
+function FullDbProgress(props: { metrics: FullDbMetric[]; showDelta: boolean; vsLabel: string; compact?: boolean }) {
+  return (
+    <div className={"recon-fulldb" + (props.compact ? " compact" : "")} aria-label="Full database progress">
+      <div className="ck-placard">Full database progress</div>
+      {props.metrics.map((m) => {
+        const pct = pctOf(m.value, m.total);
+        const d = props.showDelta ? deltaOf(m.value, m.baseline) : null;
+        return (
+          <div key={m.id} className="recon-fulldb-row">
+            <div className="recon-fulldb-head">
+              <span className="ck-placard">{m.label}</span>
+              <span className="ck-num">{fmtCount(m.value)} / {fmtCount(m.total)}</span>
+            </div>
+            <div className="track"><div className="fill" style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} /></div>
+            <div className="recon-fulldb-meta">
+              <span>{fmtPct(pct)} of total database</span>
+              {props.showDelta ? <span className={"ck-delta" + ((d ?? 0) < 0 ? " neg" : "")}>{d == null ? "—" : `${fmtDelta(d)} ${props.vsLabel}`}</span> : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function StageTrack(props: { tier: TierId | null }) {
+  return (
+    <div className="waypoint-track">
+      {TIERS.map((t) => {
+        const earned = props.tier != null && TIERS.findIndex((x) => x.id === props.tier) >= TIERS.findIndex((x) => x.id === t.id);
+        const now = props.tier === t.id;
+        return (
+          <div key={t.id} className={"waypoint" + (earned ? "" : " locked") + (now ? " now hero-badge" : "")}>
+            <img src={assetUrl(earned ? t.asset : "tier-locked.webp")} alt="" width={now ? 56 : 36} height={now ? 56 : 36} />
+            <div className="bar"><i style={{ width: earned ? "100%" : "0%" }} /></div>
+            <div className="ck-placard">{t.label}</div>
+            <div className="waypoint-criteria">{t.criteria}</div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -162,6 +212,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [spend, setSpend] = useState<SpendRow[]>(fixture?.spend ?? []);
   const [breakdown, setBreakdown] = useState<BreakdownRow[]>(fixture?.breakdown ?? []);
   const [definitions, setDefinitions] = useState<DefinitionRow[]>(fixture?.definitions ?? []);
+  const [plan, setPlan] = useState<PlanRow[]>(fixture?.plan ?? []);
 
   const [mode, setMode] = useState<ReconMode>("TEAM");
   const [snapshot, setSnapshot] = useState<SnapshotKey>("current");
@@ -171,7 +222,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [gearAngle, setGearAngle] = useState(0);
   const [agentId, setAgentId] = useState<number | null>(null);
   const [agentQuery, setAgentQuery] = useState("");
-  const [tableKind, setTableKind] = useState<LeadershipTable>("PONDS");
+  const [tableKind, setTableKind] = useState<StaffTable>("PONDS");
   const [tableQuery, setTableQuery] = useState("");
   const [sortKey, setSortKey] = useState("remaining");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -209,6 +260,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setSpend(fixture.isStaff ? fixture.spend : []);
       setBreakdown(fixture.isStaff ? fixture.breakdown : []);
       setDefinitions(fixture.isStaff ? (fixture.definitions ?? []) : []);
+      setPlan(fixture.plan ?? []);
       setLoad("ready");
       return;
     }
@@ -227,15 +279,17 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setIsStaff(staff);
       const teamQ = supabase.from("db_recon_2027_team").select("*").order("sort_order");
       const agentQ = supabase.from("db_recon_2027_agents").select("*");
-      const [teamRes, agentRes] = await Promise.all([teamQ, agentQ]);
+      const planQ = supabase.from("db_recon_2027_plan").select("*").order("sort_order", { ascending: true });
+      const [teamRes, agentRes, planRes] = await Promise.all([teamQ, agentQ, planQ]);
       if (cancel) return;
-      if (teamRes.error || agentRes.error) {
-        setError(teamRes.error?.message || agentRes.error?.message || "Could not load reconciliation telemetry.");
+      if (teamRes.error || agentRes.error || planRes.error) {
+        setError(teamRes.error?.message || agentRes.error?.message || planRes.error?.message || "Could not load reconciliation telemetry.");
         setLoad("error");
         return;
       }
       setTeam((teamRes.data ?? []) as TeamRow[]);
       setAgents((agentRes.data ?? []) as AgentRow[]);
+      setPlan((planRes.data ?? []) as PlanRow[]);
       if (staff) {
         const [pondRes, spendRes, breakRes, defRes] = await Promise.all([
           supabase.from("db_recon_2027_ponds").select("*"),
@@ -245,7 +299,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
         ]);
         if (cancel) return;
         if (pondRes.error || spendRes.error || breakRes.error || defRes.error) {
-          setError(pondRes.error?.message || spendRes.error?.message || breakRes.error?.message || defRes.error?.message || "Could not load leadership telemetry.");
+          setError(pondRes.error?.message || spendRes.error?.message || breakRes.error?.message || defRes.error?.message || "Could not load staff telemetry.");
           setLoad("error");
           return;
         }
@@ -273,7 +327,6 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const agentView = mode === "AGENT";
   const activeSnap = agentView ? clampAgentSnapshot(snapshot) : snapshot;
   const teamRow = teamByKey(team, activeSnap);
-  const locked = teamRow?.is_locked ?? activeSnap !== "current";
   const live = activeSnap === "current";
 
   const selectedAgent = roster.find((a) => a.fub_user_id === agentId) ?? roster[0] ?? null;
@@ -299,7 +352,6 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
 
   const changeMode = (next: ReconMode) => {
     if (next === mode) return;
-    if (next === "LEADERSHIP" && !isStaff) return;
     bumpGears(1);
     setMode(next);
     if (next === "AGENT") setSnapshot((s) => clampAgentSnapshot(s));
@@ -324,6 +376,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const teamEmail = resolveTeamField(team, activeSnap, "good_email");
   const teamAddr = resolveTeamField(team, activeSnap, "full_address");
   const teamYlopo = resolveTeamField(team, activeSnap, "ylopo_link");
+  const teamSeller = resolveTeamField(team, activeSnap, "seller_report_fub");
   const teamAlert = resolveTeamField(team, activeSnap, "effective_seller_alert");
   const teamRemTx = resolveTeamField(team, activeSnap, "remaining_actionable_tx");
   const teamRemAll = resolveTeamField(team, activeSnap, "remaining_actionable_all_states");
@@ -333,6 +386,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const baseEmail = resolveTeamField(team, "dec07", "good_email");
   const baseAddr = resolveTeamField(team, "dec07", "full_address");
   const baseYlopo = resolveTeamField(team, "dec07", "ylopo_link");
+  const baseSeller = resolveTeamField(team, "dec07", "seller_report_fub");
   const baseRemTx = resolveTeamField(team, "dec07", "remaining_actionable_tx");
 
   const agentField = (field: keyof AgentRow) => selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, activeSnap, field) : { value: null, fallback: false };
@@ -370,6 +424,19 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const baselineYlopo = usingAgent ? agentBaseYlopo : baseYlopo;
   const baselineRem = usingAgent ? agentBaseRemTx : baseRemTx;
   const vsLabel = usingAgent ? "vs Dec 23" : "vs Dec 7";
+  const compareLabel = usingAgent ? "Compare vs Dec 23" : "Compare vs Dec 7";
+  const fullDb = fullDatabaseMetrics({
+    ylopo: teamYlopo.value,
+    email: teamEmail.value,
+    address: teamAddr.value,
+    sellerAlert: teamSeller.value,
+    total: teamTotal.value,
+    baseYlopo: baseYlopo.value,
+    baseEmail: baseEmail.value,
+    baseAddress: baseAddr.value,
+    baseSellerAlert: baseSeller.value,
+  });
+  const planInfo = planSummary(plan);
 
   const ready = readinessPct(alert.value, remTx.value);
   const tier = tierFrom(ready, remTx.value);
@@ -399,15 +466,6 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const gearsLive = gearsOn && !reduceMotion.current;
   const driverRot = gearsLive || gearsOn ? gearAngle : 0;
   const followerRot = gearsOn ? -(4 / 3) * gearAngle : 0;
-
-  const ylopoReadyPct = hasLink != null && remaining ? (hasLink / remaining) * 100 : pctOf(hasLink, remTx.value);
-  const plaques = [
-    { id: "10k", label: "10K+ Alerts", lit: (alert.value ?? 0) >= 10000 },
-    { id: "80tx", label: "80%+ TX Queue Cleared", lit: (clearedPct ?? 0) >= 80 },
-    { id: "90yl", label: "90%+ Ylopo-Ready", lit: (ylopoReadyPct ?? 0) >= 90 },
-    { id: "95", label: "Mission Ready 95%", lit: (ready ?? 0) >= 95 || remTx.value === 0 },
-    { id: "zero", label: "Zero TX Queue", lit: remTx.value === 0 },
-  ];
 
   const fleet = TIERS.map((t) => {
     const members = roster.filter((a) => isActiveAgent(a)).filter((a) => {
@@ -600,15 +658,26 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
             </div>
           </div>
         </div>
-        <div className="recon-modes" role="tablist" aria-label="Cockpit mode">
-          <button type="button" className={"recon-mode" + (mode === "TEAM" ? " on" : "")} onClick={() => changeMode("TEAM")}>TEAM</button>
-          <button type="button" className={"recon-mode" + (mode === "AGENT" ? " on" : "")} onClick={() => changeMode("AGENT")}>AGENT</button>
-          {isStaff ? <button type="button" className={"recon-mode" + (mode === "LEADERSHIP" ? " on" : "")} onClick={() => changeMode("LEADERSHIP")}>LEADERSHIP</button> : null}
+        <div className="recon-modes" role="tablist" aria-label="View">
+          <button type="button" className={"recon-mode" + (mode === "TEAM" ? " on" : "")} onClick={() => changeMode("TEAM")}>Team</button>
+          <button type="button" className={"recon-mode" + (mode === "AGENT" ? " on" : "")} onClick={() => changeMode("AGENT")}>Agent</button>
         </div>
         <div className="recon-toggles">
-          <Switch label="DELTA" on={showDelta} onLabel="Δ" offLabel="ABS" onToggle={() => { setDeltaMode((m) => m === "abs" ? "delta" : "abs"); bumpGears(1); }} />
-          <Switch label="SCOPE" on={scope === "all"} onLabel="ALL STATES" offLabel="TX ONLY" onToggle={() => { setScope((s) => s === "tx" ? "all" : "tx"); bumpGears(-1); }} />
-          <Switch label="GEARS" on={gearsOn} onLabel="ON" offLabel="OFF" onToggle={() => setGearsOn((g) => !g)} />
+          <Switch
+            label={compareLabel}
+            on={showDelta}
+            onLabel="ON"
+            offLabel="OFF"
+            tip={showDelta ? `Showing change ${vsLabel}` : `Turn on to show change ${vsLabel}`}
+            onToggle={() => { setDeltaMode((m) => m === "abs" ? "delta" : "abs"); bumpGears(1); }}
+          />
+          <div className="recon-scope" role="group" aria-label="Target Area">
+            <span className="ck-placard">Target Area</span>
+            <div className="recon-scope-opts">
+              <button type="button" className={scope === "tx" ? "on" : ""} aria-pressed={scope === "tx"} onClick={() => { setScope("tx"); bumpGears(-1); }}>Texas Only (Active)</button>
+              <button type="button" className={scope === "all" ? "on" : ""} aria-pressed={scope === "all"} onClick={() => { setScope("all"); bumpGears(-1); }}>All States (Reference)</button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -654,6 +723,16 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               <img className="gear-driver" src={assetUrl("gear-driver-16t.svg")} alt="" width={120} height={120} style={{ transform: `rotate(${driverRot}deg)` }} />
               <img className="gear-follower" src={assetUrl("gear-follower-12t.svg")} alt="" width={96} height={96} style={{ transform: `rotate(${followerRot}deg)` }} />
             </div>
+            <button
+              type="button"
+              className="recon-motion"
+              aria-pressed={!gearsOn}
+              aria-label={gearsOn ? "Pause motion" : "Resume motion"}
+              title={gearsOn ? "Pause motion" : "Resume motion"}
+              onClick={() => setGearsOn((g) => !g)}
+            >
+              {gearsOn ? "Pause motion" : "Resume motion"}
+            </button>
           </div>
         </div>
 
@@ -673,6 +752,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               delta={alert.value == null ? null : (showDelta && alertDelta != null ? `${fmtDelta(alertDelta)} ${vsLabel}${alertDeltaPct != null ? ` / ${fmtDelta(alertDeltaPct)}%` : ""}` : fmtPct(pctOf(alert.value, total.value)) + " of total")}
               deltaNeg={(alertDelta ?? 0) < 0}
             />
+            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel="vs Dec 7" />
           </div>
           <div className="recon-gauges">
             <Gauge label="Total Contacts" value={total.value} max={Math.max(total.value ?? 0, baselineTotal.value ?? 0, 1)} display={fmtCount(total.value)} na={total.value == null} parked={total.value == null} sub={total.fallback ? "Dec 23 ref" : undefined} delta={deltaText(total.value, baselineTotal.value)} accent="#1E6FBF" />
@@ -696,16 +776,21 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
             deltaNeg
           />
           <div className="recon-leds">
-            <div className="recon-ledbar">
-              <span className="ck-placard">Has Ylopo Link</span>
-              <span className="ck-num">{fmtCount(hasLink)}</span>
-              <div className="track"><div className="fill ok" style={{ width: `${Math.max(0, Math.min(100, pctOf(hasLink, remaining) ?? 0))}%` }} /></div>
-            </div>
-            <div className="recon-ledbar">
-              <span className="ck-placard">Needs Ylopo Add</span>
-              <span className="ck-num">{fmtCount(needsAdd)}</span>
-              <div className="track"><div className="fill need" style={{ width: `${Math.max(0, Math.min(100, pctOf(needsAdd, remaining) ?? 0))}%` }} /></div>
-            </div>
+            {hasLink != null || needsAdd != null ? (
+              <>
+                <div className="recon-ledbar">
+                  <span className="ck-placard">Has Ylopo Link</span>
+                  <span className="ck-num">{fmtCount(hasLink)}</span>
+                  <div className="track"><div className="fill ok" style={{ width: `${Math.max(0, Math.min(100, pctOf(hasLink, remaining) ?? 0))}%` }} /></div>
+                </div>
+                <div className="recon-ledbar">
+                  <span className="ck-placard">Needs Ylopo Add</span>
+                  <span className="ck-num">{fmtCount(needsAdd)}</span>
+                  <div className="track"><div className="fill need" style={{ width: `${Math.max(0, Math.min(100, pctOf(needsAdd, remaining) ?? 0))}%` }} /></div>
+                </div>
+              </>
+            ) : null}
+            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel="vs Dec 7" compact />
           </div>
         </div>
       </section>
@@ -714,36 +799,45 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
         {mode === "TEAM" ? (
           <>
             <div className="recon-panel">
-              <h2>2027 Flight Plan</h2>
-              <div className="waypoint-track">
-                {TIERS.map((t) => {
-                  const earned = tier != null && TIERS.findIndex((x) => x.id === tier) >= TIERS.findIndex((x) => x.id === t.id);
-                  const now = tier === t.id;
+              <h2>2027 Progress Stages</h2>
+              <StageTrack tier={tier} />
+              <p className="ck-placard" style={{ marginTop: 12 }}>
+                Team readiness {ready == null ? "N/A" : fmtPct(ready)} · {tierInfo?.label ?? "Unranked"}
+              </p>
+              <p className="waypoint-criteria" style={{ marginTop: 6 }}>{tierInfo?.criteria ?? "Readiness is unavailable for this snapshot."}</p>
+              <p className="ck-num" style={{ margin: "6px 0 0", color: "#F3F1EB" }}>
+                Next unlock: {nextUnlock.need == null ? "—" : `${fmtCount(nextUnlock.need)} TX contacts to ${tierMeta(nextUnlock.next)?.label ?? "the next stage"}`}
+                {toReady != null && nextUnlock.next !== "mission-ready" ? ` · ${fmtCount(toReady)} TX contacts to Stage 5: Mission Ready` : ""}
+                {remTx.value != null ? ` · ${fmtCount(remTx.value)} left to clear the TX queue` : ""}
+              </p>
+            </div>
+            <div className="recon-panel">
+              <h2>2027 Agent Contact Plan & Milestones</h2>
+              <p className="plan-summary">
+                {planInfo.total ? `${planInfo.completed} of ${planInfo.total} phases completed` : "No plan phases loaded"}
+                {planInfo.current ? ` · Current active phase: ${planInfo.current.phase_code} — ${planInfo.current.title}` : ""}
+              </p>
+              <div className="plan-list">
+                {plan.slice().sort((a, b) => a.sort_order - b.sort_order).map((row) => {
+                  const status = asPlanStatus(row.status);
                   return (
-                    <div key={t.id} className={"waypoint" + (earned ? "" : " locked") + (now ? " now hero-badge" : "")}>
-                      <img src={assetUrl(earned ? t.asset : "tier-locked.webp")} alt="" width={now ? 56 : 36} height={now ? 56 : 36} />
-                      <div className="bar"><i style={{ width: earned ? "100%" : "0%" }} /></div>
-                      <div className="ck-placard">{t.label}</div>
-                    </div>
+                    <article key={row.id} className={"plan-card " + status}>
+                      <div className="plan-card-top">
+                        <span className="plan-phase">{row.phase_code}</span>
+                        <span className={"plan-status " + status}>{planStatusLabel(row)}</span>
+                      </div>
+                      <h3>{row.title}</h3>
+                      <div className="ck-placard">{row.owner_team}</div>
+                      <p>{row.summary}</p>
+                      <div className="plan-metrics">{row.key_metrics}</div>
+                      {row.as_of ? <div className="ck-placard">As of {row.as_of}</div> : null}
+                    </article>
                   );
                 })}
               </div>
-              <p className="ck-placard" style={{ marginTop: 12 }}>
-                Team readiness {ready == null ? "N/A" : fmtPct(ready)} · {tierInfo?.label ?? "UNRANKED"}
-              </p>
-              <p className="ck-num" style={{ margin: "6px 0 0", color: "#F3F1EB" }}>
-                Next Team Unlock: {toReady == null ? "—" : `${fmtCount(toReady)} TX contacts to Mission Ready`}
-                {remTx.value != null ? ` · ${fmtCount(remTx.value)} to Zero Queue` : ""}
-              </p>
             </div>
-            <div className="recon-panel">
-              <h2>Team Milestone Plaques</h2>
-              <div className="plaque-row">
-                {plaques.map((p) => <span key={p.id} className={"plaque" + (p.lit ? " lit" : " next")}>{p.label}</span>)}
-              </div>
-            </div>
-            <div className="recon-panel">
-              <h2>Tuesday Meeting Spotlight</h2>
+            <div className="recon-panel" aria-label="At a Glance Progress">
+              <h2>At a Glance Progress</h2>
               <div className="spotlight">
                 <div className="spot"><span className="ck-placard">Effective alerts</span><b className="ck-num">{fmtCount(alert.value)}</b></div>
                 <div className="spot"><span className="ck-placard">TX remaining</span><b className="ck-num">{fmtCount(remTx.value)}</b></div>
@@ -798,13 +892,17 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
                 <div style={{ flex: 1 }}>
                   <div className="ck-placard">{tierInfo?.label ?? "Readiness N/A"} · {ready == null ? "N/A" : fmtPct(ready)}</div>
                   <div className="ready-track"><i style={{ width: `${Math.max(0, Math.min(100, ready ?? 0))}%` }} /></div>
+                  <div className="waypoint-criteria">{tierInfo?.criteria ?? "Readiness is unavailable for this snapshot."}</div>
                 </div>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <StageTrack tier={tier} />
               </div>
               <div className="unlock-tiles" style={{ marginTop: 12 }}>
                 <div className="unlock-tile">
                   <span className="ck-placard">Next unlock</span>
                   <b className="ck-num">{nextUnlock.need == null ? "—" : fmtCount(nextUnlock.need)}</b>
-                  <span className="ck-placard">{nextUnlock.next ? `contacts to ${tierMeta(nextUnlock.next)?.label}` : "Mission Ready hold"}</span>
+                  <span className="ck-placard">{nextUnlock.next ? `contacts to ${tierMeta(nextUnlock.next)?.label}` : "Holding Stage 5: Mission Ready"}</span>
                 </div>
                 <div className="unlock-tile">
                   <span className="ck-placard">Has Ylopo Link</span>
@@ -821,7 +919,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
           </>
         ) : null}
 
-        {mode === "LEADERSHIP" && isStaff ? (
+        {mode === "TEAM" && isStaff ? (
           <>
             <div className="recon-panel">
               <h2>Fleet Readiness</h2>
@@ -872,8 +970,8 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
             </div>
             <div className="recon-panel">
               <h2>{tableKind === "RECON" ? "24,438 Reconciliation" : tableKind === "DEFINITIONS" ? "Definitions" : "Telemetry Table"}</h2>
-              <div className="rocker" role="tablist" aria-label="Leadership reference tabs">
-                {(["PONDS", "AGENTS", "RECON", "DEFINITIONS"] as LeadershipTable[]).map((tab) => (
+              <div className="rocker" role="tablist" aria-label="Staff reference tabs">
+                {(["PONDS", "AGENTS", "RECON", "DEFINITIONS"] as StaffTable[]).map((tab) => (
                   <button
                     key={tab}
                     type="button"

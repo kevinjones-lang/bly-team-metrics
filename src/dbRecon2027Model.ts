@@ -1,11 +1,12 @@
 /** Database Reconciliation 2027 — null-safe metrics, tiers, and view models. Never coerce null to 0. */
 
 export type SnapshotKey = "dec07" | "dec18" | "dec23" | "current";
-export type ReconMode = "TEAM" | "AGENT" | "LEADERSHIP";
+export type ReconMode = "TEAM" | "AGENT";
 export type ScopeMode = "tx" | "all";
 export type DeltaMode = "abs" | "delta";
 export type TierId = "preflight" | "taxi" | "climb" | "cruise" | "mission-ready";
-export type LeadershipTable = "PONDS" | "AGENTS" | "RECON" | "DEFINITIONS";
+export type StaffTable = "PONDS" | "AGENTS" | "RECON" | "DEFINITIONS";
+export type PlanStatus = "done" | "in_progress" | "up_next" | "planned";
 
 export type TeamRow = {
   snapshot_key: string;
@@ -132,6 +133,20 @@ export type DefinitionRow = {
   updated_at: string;
 };
 
+export type PlanRow = {
+  id: number;
+  phase_code: string;
+  title: string;
+  status: PlanStatus | string;
+  status_label: string;
+  owner_team: string;
+  summary: string;
+  key_metrics: string;
+  sort_order: number;
+  as_of: string | null;
+  updated_at?: string;
+};
+
 export type ReconFixture = {
   isStaff: boolean;
   team: TeamRow[];
@@ -140,6 +155,7 @@ export type ReconFixture = {
   spend: SpendRow[];
   breakdown: BreakdownRow[];
   definitions?: DefinitionRow[];
+  plan?: PlanRow[];
 };
 
 export type ResolvedNum = { value: number | null; fallback: boolean };
@@ -153,12 +169,12 @@ export const SNAPSHOTS: { key: SnapshotKey; label: string; short: string; angle:
 
 export const AGENT_SNAPSHOTS: SnapshotKey[] = ["dec23", "current"];
 
-export const TIERS: { id: TierId; label: string; min: number; max: number; asset: string }[] = [
-  { id: "preflight", label: "PREFLIGHT", min: 0, max: 24.9, asset: "tier-preflight.webp" },
-  { id: "taxi", label: "TAXI & CLEARANCE", min: 25, max: 49.9, asset: "tier-taxi.webp" },
-  { id: "climb", label: "CLIMB", min: 50, max: 74.9, asset: "tier-climb.webp" },
-  { id: "cruise", label: "CRUISE", min: 75, max: 94.9, asset: "tier-cruise.webp" },
-  { id: "mission-ready", label: "MISSION READY", min: 95, max: 100, asset: "tier-mission-ready.webp" },
+export const TIERS: { id: TierId; label: string; short: string; criteria: string; min: number; max: number; asset: string }[] = [
+  { id: "preflight", label: "Stage 1: Baseline", short: "Baseline", criteria: "Under 25% of the TX seller-alert queue is complete", min: 0, max: 24.9, asset: "tier-preflight.webp" },
+  { id: "taxi", label: "Stage 2: Building Coverage", short: "Building Coverage", criteria: "25–49% of the TX seller-alert queue is complete", min: 25, max: 49.9, asset: "tier-taxi.webp" },
+  { id: "climb", label: "Stage 3: Strong Progress", short: "Strong Progress", criteria: "50–74% of the TX seller-alert queue is complete", min: 50, max: 74.9, asset: "tier-climb.webp" },
+  { id: "cruise", label: "Stage 4: Nearly Complete", short: "Nearly Complete", criteria: "75–94% of the TX seller-alert queue is complete", min: 75, max: 94.9, asset: "tier-cruise.webp" },
+  { id: "mission-ready", label: "Stage 5: Mission Ready", short: "Mission Ready", criteria: "95%+ complete, or the TX queue is at zero", min: 95, max: 100, asset: "tier-mission-ready.webp" },
 ];
 
 export const TIER_NEXT: Record<TierId, number | null> = {
@@ -418,7 +434,7 @@ export function waterfallTone(row: BreakdownRow): WaterfallTone {
   return "";
 }
 
-export function isTelemetryTab(tab: LeadershipTable): tab is "PONDS" | "AGENTS" {
+export function isTelemetryTab(tab: StaffTable): tab is "PONDS" | "AGENTS" {
   switch (tab) {
     case "PONDS":
     case "AGENTS":
@@ -431,4 +447,71 @@ export function isTelemetryTab(tab: LeadershipTable): tab is "PONDS" | "AGENTS" 
       return _n;
     }
   }
+}
+
+export function asPlanStatus(status: string): PlanStatus {
+  switch (status) {
+    case "done":
+    case "in_progress":
+    case "up_next":
+    case "planned":
+      return status;
+    default:
+      return "planned";
+  }
+}
+
+export function planStatusLabel(row: PlanRow): string {
+  if (row.status_label.trim()) return row.status_label;
+  const status = asPlanStatus(row.status);
+  switch (status) {
+    case "done":
+      return "Completed";
+    case "in_progress":
+      return "In Progress";
+    case "up_next":
+      return "Up Next";
+    case "planned":
+      return "Planned";
+    default: {
+      const _n: never = status;
+      return _n;
+    }
+  }
+}
+
+export function planSummary(rows: PlanRow[]): { completed: number; total: number; current: PlanRow | null } {
+  const ordered = rows.slice().sort((a, b) => a.sort_order - b.sort_order);
+  const completed = ordered.filter((r) => asPlanStatus(r.status) === "done").length;
+  const current = ordered.find((r) => asPlanStatus(r.status) === "in_progress")
+    ?? ordered.find((r) => asPlanStatus(r.status) === "up_next")
+    ?? null;
+  return { completed, total: ordered.length, current };
+}
+
+export type FullDbMetric = {
+  id: "ylopo_link" | "good_email" | "full_address" | "seller_report_fub";
+  label: string;
+  value: number | null;
+  total: number | null;
+  baseline: number | null;
+};
+
+export function fullDatabaseMetrics(args: {
+  ylopo: number | null;
+  email: number | null;
+  address: number | null;
+  sellerAlert: number | null;
+  total: number | null;
+  baseYlopo: number | null;
+  baseEmail: number | null;
+  baseAddress: number | null;
+  baseSellerAlert: number | null;
+}): FullDbMetric[] {
+  return [
+    { id: "ylopo_link", label: "Has Ylopo Link", value: args.ylopo, total: args.total, baseline: args.baseYlopo },
+    { id: "good_email", label: "Good Email", value: args.email, total: args.total, baseline: args.baseEmail },
+    { id: "full_address", label: "Full Address", value: args.address, total: args.total, baseline: args.baseAddress },
+    { id: "seller_report_fub", label: "Ylopo Seller Alert Link", value: args.sellerAlert, total: args.total, baseline: args.baseSellerAlert },
+  ];
 }
