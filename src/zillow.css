@@ -93,6 +93,16 @@
 .zillow .zl-total-sep { color: #6B6B6B; }
 .zillow .zl-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .zillow .zl-period .seg { margin: 4px 0 !important; }
+.zl-monthbar { background: #fff; border: 1px solid #D6D0C2; border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; }
+.zl-monthbar-k { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6B6B6B; }
+.zl-month-quick, .zl-month-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.zl-month-quick button, .zl-month-pills button, .zl-banner .zl-month-quick button { min-height: 40px; padding: 8px 12px; border: 1px solid #D6D0C2; background: #fff; border-radius: 2px; color: #1A1A1A; }
+.zl-month-quick button.on, .zl-month-pills button.on, .zl-banner .zl-month-quick button.on { background: #12151C; color: #fff; border-color: #12151C; }
+.zl-month-focus { margin-top: 4px; }
+.zillow table.zl-month-cmp { min-width: 560px; }
+@media (max-width: 560px) {
+  .zl-month-pills button { flex: 1 1 calc(50% - 6px); }
+}
 .zillow table.zl-monthly { min-width: 900px; }
 .zillow table.zl-monthly td:first-child, .zillow table.zl-monthly th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #E6E2D8; }
 .zillow table.zl-monthly th:first-child { background: #F3F1EB; z-index: 2; }

@@ -1,11 +1,16 @@
 // Zillow tab v1: mirror of Kahla FUB Tableau Zillow Reporting (normalized staging schema).
 // Sheet-based funnel/L40d/L6m removed. Top 10 teams reserved for Kahla Google Sheet only (null until present).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAgent, sameAgent, AgentBanner, usePersist } from "./agent";
 import "./fubaudit.css";
 import "./zillow.css";
 import { SortableAgentTable, TotalsCheck, computeTotals, type Col } from "./zillowTable";
-import { MonthlyTable, chronoMonths, monthTick, boardFor, periodsAvailable, PERIOD_LABEL, shortDate, shortRange, type PeriodId } from "./zillowPeriods";
+import {
+  MonthlyTable, MonthSummary, PeriodBar, chronoMonths, monthTick, boardFor, periodsAvailable,
+  PERIOD_LABEL, shortDate, shortRange, yearMonthsFromData, resolveMonthSel, monthSelIsValid,
+  agentPeriodForMonthSel, monthChipLabel, monthYearLabel, prevYearMonth, stagesFromMonth,
+  firstMonthWithData, monthHasAnyValue, type PeriodId, type YearMonths,
+} from "./zillowPeriods";
 
 type Rating = "High" | "Fair" | "Low" | null | undefined;
 type TabId = "performance" | "team" | "funnel" | "agents" | "details" | "glossary" | "top10";
@@ -252,7 +257,7 @@ function PerformanceTab({ data, agentRow }: { data: any; agentRow: any | null })
   );
 }
 
-function TeamDetailsTab({ data }: { data: any }) {
+function TeamDetailsTab({ data, monthSel, yearInfo }: { data: any; monthSel: string; yearInfo: YearMonths }) {
   const by = data.team_details?.by_category || {};
   const opts = [
     by.buyer_connections ? { id: "buyer_connections", label: "Buyer Connections" } : null,
@@ -263,22 +268,27 @@ function TeamDetailsTab({ data }: { data: any }) {
   const [cat, setCat] = usePersist<string>("ztd", opts[0]?.id || "buyer_connections");
   const active = opts.some((o) => o.id === cat) ? cat : (opts[0]?.id || "buyer_connections");
   const block = by[active];
+  const month = resolveMonthSel(monthSel, yearInfo);
   if (!opts.length || !block) {
     return <div className="zl-banner">Team Details not in this snapshot.</div>;
   }
   return (
     <section className="section">
       <h2 className="serif">Team Details</h2>
-      <p className="zl-cap">Performance Category · windows available in this pull (Buyer L6M, ZHL L6M/L3M, Seller blank, Ops monthly).</p>
+      <p className="zl-cap">
+        {month
+          ? `Performance Category · ${monthChipLabel(month, yearInfo.partial)}.`
+          : `Performance Category · all ${yearInfo.year} months, plus earlier carried months in the trend table.`}
+      </p>
       <Seg options={opts} value={active} onChange={setCat} />
-      {active === "buyer_connections" ? <TeamBuyer block={block} data={data} /> : null}
-      {active === "zhl" ? <TeamZhl block={block} data={data} /> : null}
+      {active === "buyer_connections" ? <TeamBuyer block={block} data={data} month={month} yearInfo={yearInfo} /> : null}
+      {active === "zhl" ? <TeamZhl block={block} data={data} month={month} yearInfo={yearInfo} /> : null}
       {active === "seller_connections" ? (
         <div className="zl-banner"><b>No data in Zillow Reporting yet.</b> Seller Connections are blank in Tableau for this refresh.
           {block.row_labels?.length ? <div className="zl-meta" style={{ marginTop: 8 }}>Row labels: {block.row_labels.join(" · ")}</div> : null}
         </div>
       ) : null}
-      {active === "ops_health" ? <TeamOps block={block} data={data} /> : null}
+      {active === "ops_health" ? <TeamOps block={block} data={data} month={month} yearInfo={yearInfo} /> : null}
     </section>
   );
 }
@@ -295,9 +305,22 @@ const zhlWindowNote = (mt: any) => {
     (carried ? "; earlier months marked † are carried from previous pulls, and the Total covers every month shown." : `, so the Total covers those ${mt?.months?.length || 6} months.`);
 };
 
-function TeamBuyer({ block, data }: { block: any; data: any }) {
+function TeamBuyer({ block, data, month, yearInfo }: { block: any; data: any; month: string | null; yearInfo: YearMonths }) {
   const rows = block.by_month || [];
   const mt = monthlyOf(data, "team_buyer_connections");
+  if (mt && month) {
+    return (
+      <MonthSummary
+        table={mt}
+        month={month}
+        year={yearInfo.year}
+        partial={yearInfo.partial}
+        refresh={refreshOf(data)}
+        title="Buyer Connections"
+        headlines={["Monthly Logged Trx", "Monthly TRX % to Target", "Monthly Trx Target Real", "Cancelled Trx"]}
+      />
+    );
+  }
   if (mt) {
     return (
       <>
@@ -352,13 +375,24 @@ function TeamBuyer({ block, data }: { block: any; data: any }) {
   );
 }
 
-function TeamZhl({ block, data }: { block: any; data: any }) {
+function TeamZhl({ block, data, month, yearInfo }: { block: any; data: any; month: string | null; yearInfo: YearMonths }) {
   const windows = block.performance_managed_by_window || [];
   const months = block.supporting_by_month || [];
   const mt = monthlyOf(data, "team_zhl");
   return (
     <>
       <p className="zl-cap">{block.performance_managed_note || "ZHL · Last 6 months"}. {block.caveat ? `Caveat: ${block.caveat}` : ""}</p>
+      {month && mt ? (
+        <MonthSummary
+          table={mt}
+          month={month}
+          year={yearInfo.year}
+          partial={yearInfo.partial}
+          refresh={refreshOf(data)}
+          title="ZHL"
+          headlines={["Total Buyer Connections", "Overall Transfer Rate", "Total Eligible ZHL Pre-Approvals", "Total ZHL Pre-Approvals"]}
+        />
+      ) : null}
       <h3 className="serif" style={{ fontSize: 18, marginTop: 12 }}>L3M performance-managed</h3>
       <div className="tablewrap">
         <table className="zl-table">
@@ -386,8 +420,8 @@ function TeamZhl({ block, data }: { block: any; data: any }) {
           </tbody>
         </table>
       </div>
-      <h3 className="serif" style={{ fontSize: 18, marginTop: 16 }}>Supporting metrics by month</h3>
-      {mt ? <MonthlyTable table={mt} refresh={refreshOf(data)} yoyNote={data.periods?.yoy_note} /> : (
+      {month ? null : <h3 className="serif" style={{ fontSize: 18, marginTop: 16 }}>Supporting metrics by month</h3>}
+      {month ? null : mt ? <MonthlyTable table={mt} refresh={refreshOf(data)} yoyNote={data.periods?.yoy_note} /> : (
       <div className="tablewrap">
         <table className="zl-table">
           <thead>
@@ -428,9 +462,23 @@ function TeamZhl({ block, data }: { block: any; data: any }) {
   );
 }
 
-function TeamOps({ block, data }: { block: any; data: any }) {
+function TeamOps({ block, data, month, yearInfo }: { block: any; data: any; month: string | null; yearInfo: YearMonths }) {
   const rows = block.by_month || [];
   const mt = monthlyOf(data, "team_ops_health");
+  if (mt && month) {
+    return (
+      <MonthSummary
+        table={mt}
+        month={month}
+        year={yearInfo.year}
+        partial={yearInfo.partial}
+        refresh={refreshOf(data)}
+        title="Ops Health"
+        emptyNote={`Ops Health for ${monthChipLabel(month, yearInfo.partial)} is not in this snapshot yet.`}
+        headlines={["FUB Partner Compliance", "Ops L3M Pay on Time", "Ops Closing Doc"]}
+      />
+    );
+  }
   if (mt) {
     return (
       <>
@@ -468,7 +516,10 @@ function TeamOps({ block, data }: { block: any; data: any }) {
   );
 }
 
-function FunnelTab({ data }: { data: any }) {
+const FUNNEL_BUYER_STAGES = ["Buyer Connections", "Appointments", "Meetings", "Showings", "Offers", "Under Contract", "Closed Transactions"];
+const FUNNEL_ZHL_STAGES = ["Preferred Buyer Connections", "Total Transfers", "Connected with LO", "Credit Pulls", "Preapprovals", "Locks", "Funded Loans"];
+
+function FunnelTab({ data, monthSel, yearInfo }: { data: any; monthSel: string; yearInfo: YearMonths }) {
   const by = data.funnel?.by_category || {};
   const opts = [
     by.buyer_connections ? { id: "buyer_connections", label: "Buyer Connections" } : null,
@@ -478,6 +529,7 @@ function FunnelTab({ data }: { data: any }) {
   const [cat, setCat] = usePersist<string>("zfn", opts[0]?.id || "buyer_connections");
   const active = opts.some((o) => o.id === cat) ? cat : (opts[0]?.id || "buyer_connections");
   const block = by[active];
+  const month = resolveMonthSel(monthSel, yearInfo);
   if (!block) return <div className="zl-banner">Funnel data not in this snapshot.</div>;
 
   if (active === "seller") {
@@ -495,18 +547,44 @@ function FunnelTab({ data }: { data: any }) {
   const table = block.table_2026;
   const months = (table?.months || []).filter((m: string) => m !== "Grand Total");
   const mt = monthlyOf(data, active === "zhl" ? "funnel_zhl" : "funnel_buyer_connections");
+  const stageMetrics = active === "zhl" ? FUNNEL_ZHL_STAGES : FUNNEL_BUYER_STAGES;
+  const monthStages = month && mt ? stagesFromMonth(mt, month, stageMetrics) : null;
+  const zhlStart = active === "zhl" && mt ? firstMonthWithData(mt) : null;
+  const monthMissing = !!(month && mt && !monthHasAnyValue(mt, month));
   return (
     <section className="section">
       <h2 className="serif">Funnel · {active === "zhl" ? "ZHL" : "Buyer Connections"}</h2>
       <Seg options={opts} value={active} onChange={setCat} />
       <p className="zl-cap">
-        {block.date_window || "Last 6 months"} · Agent {block.agent_name || "(All)"}.
+        {month
+          ? `${monthChipLabel(month, yearInfo.partial)} · Agent ${block.agent_name || "(All)"}.`
+          : `${block.date_window || "Last 6 months"} · Agent ${block.agent_name || "(All)"}.`}
       </p>
-      <div style={{ marginTop: 12 }}><FunnelViz stages={block.stages || []} /></div>
-      {block.donut_pct_of_live_cxs ? (
+      {month && monthMissing ? (
+        <div className="zl-banner" style={{ marginTop: 12 }}>
+          {active === "zhl"
+            ? `ZHL funnel data starts ${zhlStart ? monthYearLabel(zhlStart) : "May 2026"}. ${monthChipLabel(month, yearInfo.partial)} is not in this table.`
+            : `Buyer Connections funnel for ${monthChipLabel(month, yearInfo.partial)} is not in this snapshot yet.`}
+        </div>
+      ) : (
+        <div style={{ marginTop: 12 }}><FunnelViz stages={month && monthStages ? monthStages : (block.stages || [])} /></div>
+      )}
+      {!month && block.donut_pct_of_live_cxs ? (
         <p className="zl-cap">Share of live connections: {Object.entries(block.donut_pct_of_live_cxs).map(([k, v]) => `${k} ${pct(v)}`).join(" · ")}</p>
       ) : null}
-      {mt ? (
+      {month && mt && !monthMissing ? (
+        <MonthSummary
+          table={mt}
+          month={month}
+          year={yearInfo.year}
+          partial={yearInfo.partial}
+          refresh={refreshOf(data)}
+          title={active === "zhl" ? "ZHL funnel" : "Buyer Connections funnel"}
+          emptyNote={active === "zhl" ? `ZHL funnel data starts ${zhlStart ? monthYearLabel(zhlStart) : "May 2026"}.` : undefined}
+          headlines={stageMetrics.slice(0, 4)}
+        />
+      ) : null}
+      {!month && mt ? (
         <div style={{ marginTop: 16 }}>
           <h3 className="serif" style={{ fontSize: 18 }}>Monthly table</h3>
           <MonthlyTable
@@ -516,7 +594,7 @@ function FunnelTab({ data }: { data: any }) {
             extraNote={active === "zhl" ? zhlWindowNote(mt) : `Funnel stages above use ${block.date_window || "Last 6 months"}; this table uses Tableau's ${mt.date_filter || "Last 6 years"} filter.`}
           />
         </div>
-      ) : table ? (
+      ) : !month && table ? (
         <div className="tablewrap" style={{ marginTop: 16 }}>
           <table className="zl-table">
             <thead>
@@ -536,7 +614,7 @@ function FunnelTab({ data }: { data: any }) {
           </table>
         </div>
       ) : null}
-      {active === "zhl" && block.opportunities?.rows?.length ? (
+      {!month && active === "zhl" && block.opportunities?.rows?.length ? (
         <>
           <h3 className="serif" style={{ fontSize: 18, marginTop: 16 }}>ZHL opportunities (agent counts)</h3>
           <p className="zl-cap">{block.opportunities.rows.length} agents · counts only, no consumer details.{block.opportunities.rows_complete === false ? " Roster incomplete in this pull." : ""}</p>
@@ -549,7 +627,7 @@ function FunnelTab({ data }: { data: any }) {
           />
         </>
       ) : null}
-      {!mt && months.length ? <p className="zl-cap">Monthly columns {months[0]}–{months[months.length - 1]} plus Grand Total.</p> : null}
+      {!month && !mt && months.length ? <p className="zl-cap">Monthly columns {months[0]}–{months[months.length - 1]} plus Grand Total.</p> : null}
     </section>
   );
 }
@@ -669,7 +747,7 @@ function AgentSellerBoard({ block, focus }: { block: any; focus: string | null }
   );
 }
 
-function AgentsTab({ data, focus }: { data: any; focus: string | null }) {
+function AgentsTab({ data, focus, monthSel, yearInfo }: { data: any; focus: string | null; monthSel: string; yearInfo: YearMonths }) {
   const rows: any[] = data.agents?.agents || [];
   const gt = data.agents?.grand_total || {};
   const byCat = data.agents?.by_metric_category || {};
@@ -694,13 +772,29 @@ function AgentsTab({ data, focus }: { data: any; focus: string | null }) {
   const [period, setPeriod] = usePersist<PeriodId>("zagp", "l3m");
   const boardCat = active === "buyer_connections" || active === "zhl" ? active : null;
   const avail = boardCat ? periodsAvailable(data, boardCat) : [];
-  const per: PeriodId = avail.includes(period) ? period : "l3m";
+  const mapped = agentPeriodForMonthSel(monthSel, yearInfo);
+  useEffect(() => {
+    if (mapped) setPeriod(mapped);
+  }, [monthSel, mapped]); // eslint-disable-line react-hooks/exhaustive-deps
+  const per: PeriodId = avail.includes(period) ? period : (avail[0] || "l3m");
   const board = boardCat ? boardFor(data, boardCat, per) : null;
+  const boardRows: any[] = board?.rows || [];
+  const emptyBoard = !!(boardCat && board && boardRows.length === 0);
+  const earlierMonth = mapped == null;
+  const mtdLab = yearInfo.mtd ? monthYearLabel(yearInfo.mtd) : "MTD";
+  const prevYm = yearInfo.mtd ? prevYearMonth(yearInfo.mtd) : null;
+  const prevLab = prevYm ? monthYearLabel(prevYm) : "Last month";
+  const snapNote = `Per-agent snapshots are currently available for MTD (${mtdLab}), Last Month (${prevLab} Buyer Connections), Last 3 Months, and YTD.`;
 
   return (
     <section className="section">
       <h2 className="serif">Agent board</h2>
       <Seg options={opts} value={active} onChange={setCat} />
+      {earlierMonth ? (
+        <div className="zl-banner" style={{ marginBottom: 12 }}>
+          {snapNote} Use Month to date, Last month, Last 3 months, or Year to date below.
+        </div>
+      ) : null}
       {active === "summary" ? (
         <>
           <p className="zl-cap">
@@ -725,8 +819,15 @@ function AgentsTab({ data, focus }: { data: any; focus: string | null }) {
         </div>
       ) : null}
       {boardCat ? <PeriodLine block={board} period={per} refresh={refreshOf(data)} /> : null}
-      {active === "buyer_connections" ? <AgentBuyerBoard block={board} focus={focus} /> : null}
-      {active === "zhl" ? <AgentZhlBoard block={board} focus={focus} /> : null}
+      {emptyBoard ? (
+        <div className="zl-banner">
+          {active === "zhl" && per === "prev_month"
+            ? `Last month ZHL agent rows are not in this snapshot (0 agents for ${prevLab}). Use Month to date, Last 3 months, or Year to date.`
+            : `${PERIOD_LABEL[per]} ${active === "zhl" ? "ZHL" : "Buyer Connections"} agent rows are not in this snapshot.`}
+        </div>
+      ) : null}
+      {!emptyBoard && active === "buyer_connections" ? <AgentBuyerBoard block={board} focus={focus} /> : null}
+      {!emptyBoard && active === "zhl" ? <AgentZhlBoard block={board} focus={focus} /> : null}
       {active === "seller_connections" ? <AgentSellerBoard block={byCat.seller_connections} focus={focus} /> : null}
     </section>
   );
@@ -949,6 +1050,9 @@ function Top10Tab({ data }: { data: any }) {
 export default function Zillow({ data }: { data?: any }) {
   const { agent } = useAgent();
   const [tab, setTab] = usePersist<TabId>("zt", "performance");
+  const yearInfo = useMemo(() => yearMonthsFromData(data), [data]);
+  const [monthSelRaw, setMonthSel] = usePersist<string>("zper", "mtd", (v) => v === "mtd" || v === "all" || /^\d{4}-\d{2}$/.test(v));
+  const monthSel = monthSelIsValid(monthSelRaw, yearInfo) ? monthSelRaw : "mtd";
   if (!data) {
     return <div className="gatecard"><h1 className="serif">Zillow</h1><p className="rule" /><p>— Not in this snapshot yet. It loads with the next pipeline run.</p></div>;
   }
@@ -982,10 +1086,13 @@ export default function Zillow({ data }: { data?: any }) {
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </div>
+        {(tab === "team" || tab === "funnel" || tab === "agents") && yearInfo.months.length ? (
+          <PeriodBar info={yearInfo} value={monthSel} onChange={setMonthSel} />
+        ) : null}
         {tab === "performance" ? <PerformanceTab data={data} agentRow={agentRow} /> : null}
-        {tab === "team" ? <TeamDetailsTab data={data} /> : null}
-        {tab === "funnel" ? <FunnelTab data={data} /> : null}
-        {tab === "agents" ? <AgentsTab data={data} focus={agent} /> : null}
+        {tab === "team" ? <TeamDetailsTab data={data} monthSel={monthSel} yearInfo={yearInfo} /> : null}
+        {tab === "funnel" ? <FunnelTab data={data} monthSel={monthSel} yearInfo={yearInfo} /> : null}
+        {tab === "agents" ? <AgentsTab data={data} focus={agent} monthSel={monthSel} yearInfo={yearInfo} /> : null}
         {tab === "details" ? <DetailsTab data={data} /> : null}
         {tab === "glossary" ? <GlossaryTab data={data} /> : null}
         {tab === "top10" ? <Top10Tab data={data} /> : null}
