@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { SortableAgentTable, type Col } from "./zillowTable";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const fin = (v: any) => typeof v === "number" && isFinite(v);
+const fin = (v: any): v is number => typeof v === "number" && isFinite(v);
 
 /** Parse a month label ("2026-04", "Apr 2026", "April 2026", "Apr '26", "Apr") to { y, m } (m 0–11; y null when absent). */
 export function parseMonth(label: any): { y: number | null; m: number } | null {
@@ -87,10 +87,269 @@ export function periodsAvailable(data: any, cat: "buyer_connections" | "zhl"): P
   return PERIOD_ORDER.filter((p) => !!boardFor(data, cat, p));
 }
 
-function fmtVal(kind: string, v: any): string {
+export function fmtVal(kind: string, v: any): string {
   if (!fin(v)) return "—";
   if (kind === "rate") return `${(Math.round(v * 10) / 10).toFixed(1)}%`;
   return Number.isInteger(v) ? v.toLocaleString("en-US") : (Math.round(v * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+const YM = /^\d{4}-\d{2}$/;
+
+/** "2026-04" -> "Apr 2026". */
+export function monthYearLabel(ym: string): string {
+  if (!YM.test(ym)) return ym;
+  return `${MON[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+}
+
+/** Current-year month chip: "Dec 2026 · MTD" when that month is the partial month. */
+export function monthChipLabel(ym: string, partial?: string | null): string {
+  const lab = monthYearLabel(ym);
+  return partial && ym === partial ? `${lab} · MTD` : lab;
+}
+
+export function prevYearMonth(ym: string): string | null {
+  if (!YM.test(ym)) return null;
+  const y = +ym.slice(0, 4), m = +ym.slice(5);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+export type YearMonths = { year: number; months: string[]; partial: string | null; mtd: string | null };
+
+/** Current-year months found in payload.periods.monthly, plus the partial / MTD month. */
+export function yearMonthsFromData(data: any): YearMonths {
+  const monthly = data?.periods?.monthly || {};
+  const all = new Set<string>();
+  let partial: string | null = typeof data?.periods?.partial_month === "string" ? data.periods.partial_month : null;
+  for (const t of Object.values(monthly) as any[]) {
+    for (const m of t?.months || []) if (YM.test(m)) all.add(m);
+    if (!partial && typeof t?.partial_month === "string") partial = t.partial_month;
+  }
+  const sorted = chronoMonths([...all]);
+  const latest = sorted[sorted.length - 1] || null;
+  const year = partial && YM.test(partial) ? +partial.slice(0, 4) : latest ? +latest.slice(0, 4) : new Date().getFullYear();
+  const months = sorted.filter((m) => m.startsWith(String(year)));
+  const mtd = partial && months.includes(partial) ? partial : (latest && latest.startsWith(String(year)) ? latest : months[months.length - 1] || null);
+  return { year, months, partial, mtd };
+}
+
+export type MonthSel = "mtd" | "all" | string;
+
+export function resolveMonthSel(sel: string, info: YearMonths): string | null {
+  if (sel === "all") return null;
+  if (sel === "mtd") return info.mtd;
+  if (info.months.includes(sel)) return sel;
+  return info.mtd;
+}
+
+export function monthSelIsValid(sel: string, info: YearMonths): boolean {
+  return sel === "mtd" || sel === "all" || info.months.includes(sel);
+}
+
+/** Agent-board period that matches the shared month selector, or null when that month has no per-agent snapshot. */
+export function agentPeriodForMonthSel(sel: string, info: YearMonths): PeriodId | null {
+  if (sel === "all") return "ytd";
+  const month = resolveMonthSel(sel, info);
+  if (!month || !info.mtd) return null;
+  if (month === info.mtd) return "mtd";
+  if (month === prevYearMonth(info.mtd)) return "prev_month";
+  return null;
+}
+
+export function monthIndex(table: any, month: string): number {
+  return (table?.months || []).indexOf(month);
+}
+
+export function metricAt(table: any, metric: string, month: string): { value: number | null; kind: string } | null {
+  const i = monthIndex(table, month);
+  if (i < 0) return null;
+  const row = (table?.rows || []).find((r: any) => r.metric === metric);
+  if (!row) return null;
+  const v = row.values?.[i];
+  return { value: fin(v) ? v : null, kind: row.kind || "count" };
+}
+
+export function monthHasAnyValue(table: any, month: string): boolean {
+  const i = monthIndex(table, month);
+  if (i < 0) return false;
+  return (table?.rows || []).some((r: any) => fin(r.values?.[i]));
+}
+
+export function firstMonthWithData(table: any): string | null {
+  const months: string[] = chronoMonths(table?.months || []);
+  return months.find((m) => monthHasAnyValue(table, m)) || months[0] || null;
+}
+
+/** Average of finite values in `year`, skipping the partial month so MTD does not pull the average down. */
+export function yearAverage(table: any, metric: string, year: number, partial?: string | null): number | null {
+  const row = (table?.rows || []).find((r: any) => r.metric === metric);
+  if (!row) return null;
+  const vals: number[] = [];
+  (table.months || []).forEach((m: string, i: number) => {
+    if (!String(m).startsWith(String(year))) return;
+    if (partial && m === partial) return;
+    const v = row.values?.[i];
+    if (fin(v)) vals.push(v);
+  });
+  if (!vals.length) return null;
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+function isRateLike(kind: string, metric?: string): boolean {
+  return kind === "rate" || (kind === "rolling" && /% to|% of|rate/i.test(metric || ""));
+}
+
+function changeText(kind: string, cur: number | null, prior: number | null, metric?: string): string {
+  if (!fin(cur) || !fin(prior)) return "—";
+  const d = cur - prior;
+  if (isRateLike(kind, metric)) return `${d >= 0 ? "+" : ""}${(Math.round(d * 10) / 10).toFixed(1)} pts`;
+  const pct = prior !== 0 ? ` (${d >= 0 ? "+" : ""}${Math.round((100 * d) / Math.abs(prior))}%)` : "";
+  const n = Number.isInteger(d) ? d.toLocaleString("en-US") : (Math.round(d * 10) / 10).toLocaleString("en-US");
+  return `${d >= 0 ? "+" : ""}${n}${pct}`;
+}
+
+export function PeriodBar({
+  info, value, onChange,
+}: {
+  info: YearMonths;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  if (!info.months.length) return null;
+  const mtdOn = value === "mtd" || (!!info.mtd && value === info.mtd);
+  const allOn = value === "all";
+  return (
+    <div className="zl-monthbar" role="group" aria-label="Period and month">
+      <div className="zl-monthbar-k">Period / Month</div>
+      <div className="zl-month-quick">
+        {info.mtd ? (
+          <button type="button" className={mtdOn ? "on" : ""} aria-pressed={mtdOn} onClick={() => onChange("mtd")}>
+            {monthChipLabel(info.mtd, info.partial || info.mtd)}
+          </button>
+        ) : null}
+        <button type="button" className={allOn ? "on" : ""} aria-pressed={allOn} onClick={() => onChange("all")}>
+          All {info.year} / YTD
+        </button>
+      </div>
+      <div className="zl-monthbar-k" style={{ marginTop: 10 }}>{info.year} months</div>
+      <div className="zl-month-pills">
+        {info.months.map((m) => {
+          const on = value === m || (mtdOn && m === info.mtd);
+          return (
+            <button key={m} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => onChange(m === info.mtd ? "mtd" : m)}>
+              {monthChipLabel(m, info.partial)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function MonthSummary({
+  table, month, year, partial, refresh, title, emptyNote, headlines,
+}: {
+  table: any;
+  month: string;
+  year: number;
+  partial: string | null;
+  refresh?: string;
+  title: string;
+  emptyNote?: string;
+  headlines?: string[];
+}) {
+  if (!table) return <div className="zl-banner">{emptyNote || `${title} is not in this snapshot.`}</div>;
+  const inTable = monthIndex(table, month) >= 0;
+  const hasVals = inTable && monthHasAnyValue(table, month);
+  if (!inTable || !hasVals) {
+    const start = firstMonthWithData(table);
+    const note = emptyNote
+      || (!inTable && start ? `${title} data starts ${monthYearLabel(start)}.` : `${title} for ${monthChipLabel(month, partial)} is not in this snapshot yet.`);
+    return <div className="zl-banner">{note}</div>;
+  }
+  const prior = prevYearMonth(month);
+  const priorIn = prior && monthIndex(table, prior) >= 0 ? prior : null;
+  const heads = (headlines && headlines.length ? headlines : (table.rows || []).slice(0, 4).map((r: any) => r.metric)).filter((m: string) => (table.rows || []).some((r: any) => r.metric === m));
+  const missing = (table.rows || []).filter((r: any) => {
+    const cell = metricAt(table, r.metric, month);
+    return !cell || cell.value == null;
+  });
+  const avgNote = partial
+    ? `${year} average uses full months only (${monthYearLabel(`${year}-01`).slice(0, 3)}–${monthYearLabel(prevYearMonth(partial) || `${year}-01`)}), not ${monthYearLabel(partial)} MTD.`
+    : `${year} average uses the ${year} months in this table.`;
+  return (
+    <div className="zl-month-focus">
+      <h3 className="serif" style={{ fontSize: 18, margin: "12px 0 4px" }}>{title} · {monthChipLabel(month, partial)}</h3>
+      <p className="zl-cap">
+        Single-month view{partial && month === partial ? " · month to date" : ""}
+        {refresh ? ` · Tableau refresh ${refresh}` : ""}.
+        {priorIn ? ` Compared with ${monthYearLabel(priorIn)}.` : ""}
+      </p>
+      {heads.length ? (
+        <div className="zl-grid cols-2" style={{ marginTop: 12 }}>
+          {heads.map((metric: string) => {
+            const cell = metricAt(table, metric, month);
+            const prev = priorIn ? metricAt(table, metric, priorIn) : null;
+            const avg = yearAverage(table, metric, year, partial);
+            return (
+              <div className="zl-card" key={metric}>
+                <div className="zl-card-k">{metric}</div>
+                <div className="zl-card-period">{monthChipLabel(month, partial)}</div>
+                <div className="zl-card-v serif">{fmtVal(cell?.kind || "count", cell?.value)}</div>
+                <div className="zl-meta">
+                  {priorIn ? <>vs {monthYearLabel(priorIn)} {fmtVal(prev?.kind || cell?.kind || "count", prev?.value)} ({changeText(cell?.kind || "count", cell?.value ?? null, prev?.value ?? null, metric)}). </> : null}
+                  {avg != null ? <>{year} avg {fmtVal(cell?.kind || "count", avg)}.</> : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      {missing.length ? (
+        <p className="zl-cap">{missing.map((r: any) => r.metric).join(", ")} {missing.length === 1 ? "is" : "are"} blank for {monthChipLabel(month, partial)} in this Tableau refresh.</p>
+      ) : null}
+      <div className="tablewrap" style={{ marginTop: 12 }}>
+        <table className="zl-table zl-month-cmp">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th className="r">{monthChipLabel(month, partial)}</th>
+              <th className="r">{priorIn ? monthYearLabel(priorIn) : "Prior month"}</th>
+              <th className="r">Change</th>
+              <th className="r">{year} avg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(table.rows || []).map((r: any) => {
+              const cell = metricAt(table, r.metric, month);
+              const prev = priorIn ? metricAt(table, r.metric, priorIn) : null;
+              const avg = yearAverage(table, r.metric, year, partial);
+              return (
+                <tr key={r.metric}>
+                  <td>{r.metric}</td>
+                  <td className="r">{fmtVal(r.kind, cell?.value)}</td>
+                  <td className="r">{fmtVal(r.kind, prev?.value)}</td>
+                  <td className="r">{changeText(r.kind, cell?.value ?? null, prev?.value ?? null, r.metric)}</td>
+                  <td className="r">{fmtVal(r.kind, avg)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="zl-cap zl-muted">{avgNote} Blank cells show —. On a narrow screen, swipe the table sideways for prior month and the {year} average.</p>
+      {partial && month === partial && priorIn ? <p className="zl-cap zl-muted">{monthYearLabel(month)} is month to date; {monthYearLabel(priorIn)} is a full month.</p> : null}
+    </div>
+  );
+}
+
+export function stagesFromMonth(table: any, month: string, metrics: string[]): { stage: string; value: number; pct_of_prev?: number | null }[] {
+  return metrics.map((metric, i) => {
+    const cur = metricAt(table, metric, month)?.value ?? null;
+    const prev = i > 0 ? (metricAt(table, metrics[i - 1], month)?.value ?? null) : null;
+    const value = fin(cur) ? cur : 0;
+    const pct = i > 0 && fin(prev) && prev !== 0 && fin(cur) ? (100 * cur) / prev : null;
+    return { stage: metric, value, pct_of_prev: pct };
+  });
 }
 const TOTAL_TITLE: Record<string, string> = {
   tableau: "Tableau Grand Total", sum: "Sum of the months shown", ratio: "Ratio of summed numerator and denominator", none: "No valid total for this row",
