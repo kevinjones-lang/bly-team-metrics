@@ -3,6 +3,7 @@ import { supabase } from "./sb";
 import "./dbRecon2027.css";
 import {
   AGENT_SNAPSHOTS,
+  DB_RECON_2027_TARGETS,
   SNAPSHOTS,
   TIERS,
   agentDisplayName,
@@ -14,12 +15,14 @@ import {
   clampAgentSnapshot,
   contactsToMissionReady,
   contactsToNextTier,
+  contactsToTarget,
   deltaOf,
   deltaPct,
   fmtCount,
   fmtDelta,
   fmtMoney,
   fmtPct,
+  fmtTargetPct,
   fullDatabaseMetrics,
   gaugeArc,
   gaugePoint,
@@ -30,12 +33,16 @@ import {
   planSummary,
   pondsForSnapshot,
   readinessPct,
+  pctOfTarget,
   remainingForScope,
   resolveAgentField,
   resolvePondField,
   resolveTeamField,
   sectionLabel,
   stepSnapshot,
+  stretchTargetCount,
+  targetFillPct,
+  targetMet,
   teamByKey,
   tierFrom,
   tierMeta,
@@ -109,6 +116,7 @@ function Gauge(props: {
   max: number | null;
   display: string;
   sub?: string;
+  detail?: string;
   delta?: string | null;
   deltaNeg?: boolean;
   hero?: boolean;
@@ -117,6 +125,7 @@ function Gauge(props: {
   accent?: string;
   tip?: string;
   na?: boolean;
+  met?: boolean;
 }) {
   const size = 200;
   const cx = 100;
@@ -128,12 +137,12 @@ function Gauge(props: {
   const ghost = ghostT != null ? gaugePoint(cx, cy, r, ghostT) : null;
   const tipStart = gaugePoint(cx, cy, r, 0.86);
   return (
-    <div className={"ck-gauge" + (props.hero ? " hero" : "")}>
+    <div className={"ck-gauge" + (props.hero ? " hero" : "") + (props.met ? " met" : "")}>
       <div className="ck-placard" style={{ textAlign: "center", marginBottom: 4 }}>{props.label}</div>
       <svg viewBox="0 0 200 200" width={size} height={size} role="img" aria-label={props.label}>
-        <circle cx={cx} cy={cy} r={92} fill="#0D1016" stroke="#2A3140" strokeWidth="2" />
+        <circle cx={cx} cy={cy} r={92} fill="#0D1016" stroke={props.met ? "#49A647" : "#2A3140"} strokeWidth="2" />
         <path d={gaugeArc(cx, cy, r)} fill="none" stroke="#2A3140" strokeWidth="12" strokeLinecap="round" />
-        <path d={gaugeArc(cx, cy, r, 135, 270 * Math.max(0, Math.min(1, props.parked ? 0 : t)))} fill="none" stroke={props.accent ?? "#2BBBAD"} strokeWidth="12" strokeLinecap="round" />
+        <path d={gaugeArc(cx, cy, r, 135, 270 * Math.max(0, Math.min(1, props.parked ? 0 : t)))} fill="none" stroke={props.met ? "#49A647" : (props.accent ?? "#2BBBAD")} strokeWidth="12" strokeLinecap="round" />
         {props.hero ? <path d={`M ${tipStart.x} ${tipStart.y} A ${r} ${r} 0 0 1 ${gaugePoint(cx, cy, r, 1).x} ${gaugePoint(cx, cy, r, 1).y}`} fill="none" stroke="#49A647" strokeWidth="12" strokeLinecap="round" /> : null}
         {ghost ? <circle cx={ghost.x} cy={ghost.y} r={4} fill="#E1BA62" stroke="#12151C" strokeWidth="1" /> : null}
         <line x1={cx} y1={cy} x2={needle.x} y2={needle.y} stroke="#E1BA62" strokeWidth="3" strokeLinecap="round" />
@@ -141,7 +150,9 @@ function Gauge(props: {
       </svg>
       <div className="ck-odometer">
         {props.na ? <div className="ck-na">N/A (Ref)</div> : <div className="val ck-num">{props.display}</div>}
+        {props.met ? <div className="recon-target-met">Target Met</div> : null}
         {props.sub ? <div className="ck-placard">{props.sub}</div> : null}
+        {props.detail ? <div className="ck-placard">{props.detail}</div> : null}
         {props.delta ? <div className={"ck-delta" + (props.deltaNeg ? " neg" : "")}>{props.delta}</div> : null}
       </div>
     </div>
@@ -161,19 +172,37 @@ function Switch(props: { label: string; on: boolean; onLabel: string; offLabel: 
 function FullDbProgress(props: { metrics: FullDbMetric[]; showDelta: boolean; vsLabel: string; compact?: boolean }) {
   return (
     <div className={"recon-fulldb" + (props.compact ? " compact" : "")} aria-label="Full database progress">
-      <div className="ck-placard">Full database progress</div>
+      <div className="ck-placard">{props.compact ? "Full database progress" : "Full database progress · Stretch 2027 targets"}</div>
       {props.metrics.map((m) => {
-        const pct = pctOf(m.value, m.total);
+        const dbPct = pctOf(m.value, m.total);
+        const ofTarget = pctOfTarget(m.value, m.targetCount);
+        const fill = targetFillPct(m.value, m.targetCount);
+        const remaining = contactsToTarget(m.value, m.targetCount);
+        const met = targetMet(m.value, m.targetCount);
         const d = props.showDelta ? deltaOf(m.value, m.baseline) : null;
         return (
-          <div key={m.id} className="recon-fulldb-row">
+          <div key={m.id} className={"recon-fulldb-row" + (met ? " met" : "")}>
             <div className="recon-fulldb-head">
-              <span className="ck-placard">{m.label}</span>
-              <span className="ck-num">{fmtCount(m.value)} / {fmtCount(m.total)}</span>
+              <span className="ck-placard">
+                {m.label}
+                {met ? <span className="recon-target-met">Target Met</span> : null}
+              </span>
+              <span className="ck-num">{fmtCount(m.value)} / {fmtCount(m.targetCount)} target ({fmtTargetPct(m.targetPct)})</span>
             </div>
-            <div className="track"><div className="fill" style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} /></div>
+            <div
+              className="track"
+              role="progressbar"
+              aria-label={`${m.label} Stretch 2027 target`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(fill)}
+            >
+              <div className={"fill" + (met ? " met" : "")} style={{ width: `${fill}%` }} />
+              <i className="recon-target-mark" aria-hidden />
+            </div>
             <div className="recon-fulldb-meta">
-              <span>{fmtPct(pct)} of total database</span>
+              <span>{fmtPct(dbPct)} of {fmtCount(m.total)} DB · {fmtPct(ofTarget)} of target</span>
+              {remaining != null && remaining > 0 ? <span>{fmtCount(remaining)} to target</span> : null}
               {props.showDelta ? <span className={"ck-delta" + ((d ?? 0) < 0 ? " neg" : "")}>{d == null ? "—" : `${fmtDelta(d)} ${props.vsLabel}`}</span> : null}
             </div>
           </div>
@@ -394,6 +423,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const agentEmail = agentField("good_email_have");
   const agentAddr = agentField("full_address_have");
   const agentYlopo = agentField("ylopo_link_have");
+  const agentSeller = agentField("seller_report_have");
   const agentAlert = agentField("effective_seller_alert_have");
   const agentRemTx = agentField("remaining_tx");
   const agentRemAll = agentField("remaining_excl_unsynced");
@@ -405,6 +435,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const agentBaseEmail = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "good_email_have") : { value: null, fallback: false };
   const agentBaseAddr = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "full_address_have") : { value: null, fallback: false };
   const agentBaseYlopo = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "ylopo_link_have") : { value: null, fallback: false };
+  const agentBaseSeller = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "seller_report_have") : { value: null, fallback: false };
   const agentBaseRemTx = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "remaining_tx") : { value: null, fallback: false };
 
   const usingAgent = mode === "AGENT";
@@ -426,16 +457,19 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const vsLabel = usingAgent ? "vs Dec 23" : "vs Dec 7";
   const compareLabel = usingAgent ? "Compare vs Dec 23" : "Compare vs Dec 7";
   const fullDb = fullDatabaseMetrics({
-    ylopo: teamYlopo.value,
-    email: teamEmail.value,
-    address: teamAddr.value,
-    sellerAlert: teamSeller.value,
-    total: teamTotal.value,
-    baseYlopo: baseYlopo.value,
-    baseEmail: baseEmail.value,
-    baseAddress: baseAddr.value,
-    baseSellerAlert: baseSeller.value,
+    ylopo: usingAgent ? agentYlopo.value : teamYlopo.value,
+    email: usingAgent ? agentEmail.value : teamEmail.value,
+    address: usingAgent ? agentAddr.value : teamAddr.value,
+    sellerAlert: usingAgent ? agentSeller.value : teamSeller.value,
+    total: usingAgent ? agentTotal.value : teamTotal.value,
+    baseYlopo: usingAgent ? agentBaseYlopo.value : baseYlopo.value,
+    baseEmail: usingAgent ? agentBaseEmail.value : baseEmail.value,
+    baseAddress: usingAgent ? agentBaseAddr.value : baseAddr.value,
+    baseSellerAlert: usingAgent ? agentBaseSeller.value : baseSeller.value,
   });
+  const alertTarget = stretchTargetCount(total.value, DB_RECON_2027_TARGETS.effective_seller_alert);
+  const alertOfTarget = pctOfTarget(alert.value, alertTarget);
+  const alertTargetMet = targetMet(alert.value, alertTarget);
   const planInfo = planSummary(plan);
 
   const ready = readinessPct(alert.value, remTx.value);
@@ -742,17 +776,19 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               hero
               label="Effective Seller Alerts"
               value={alert.value}
-              max={Math.max(alert.value ?? 0, baselineAlert.value ?? 0, 1) * 1.15}
+              max={alertTarget}
               display={fmtCount(alert.value)}
               na={alert.value == null}
-              parked={alert.value == null}
+              parked={alert.value == null || alertTarget == null || alertTarget === 0}
               ghost={usingAgent ? null : baselineAlert.value}
               accent="#2BBBAD"
-              sub={alert.fallback ? "Dec 23 ref" : (teamRow?.snapshot_label ?? "")}
-              delta={alert.value == null ? null : (showDelta && alertDelta != null ? `${fmtDelta(alertDelta)} ${vsLabel}${alertDeltaPct != null ? ` / ${fmtDelta(alertDeltaPct)}%` : ""}` : fmtPct(pctOf(alert.value, total.value)) + " of total")}
+              met={alertTargetMet}
+              sub={alert.value == null ? (alert.fallback ? "Dec 23 ref" : (teamRow?.snapshot_label ?? "")) : `${fmtPct(alertOfTarget)} of ${fmtCount(alertTarget)} target`}
+              detail={alert.value == null ? undefined : `${fmtPct(pctOf(alert.value, total.value))} of ${fmtCount(total.value)}`}
+              delta={alert.value == null ? null : (showDelta && alertDelta != null ? `${fmtDelta(alertDelta)} ${vsLabel}${alertDeltaPct != null ? ` / ${fmtDelta(alertDeltaPct)}%` : ""}` : (alert.fallback ? "Dec 23 ref" : null))}
               deltaNeg={(alertDelta ?? 0) < 0}
             />
-            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel="vs Dec 7" />
+            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel={vsLabel} />
           </div>
           <div className="recon-gauges">
             <Gauge label="Total Contacts" value={total.value} max={Math.max(total.value ?? 0, baselineTotal.value ?? 0, 1)} display={fmtCount(total.value)} na={total.value == null} parked={total.value == null} sub={total.fallback ? "Dec 23 ref" : undefined} delta={deltaText(total.value, baselineTotal.value)} accent="#1E6FBF" />
@@ -790,7 +826,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
                 </div>
               </>
             ) : null}
-            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel="vs Dec 7" compact />
+            <FullDbProgress metrics={fullDb} showDelta={showDelta} vsLabel={vsLabel} compact />
           </div>
         </div>
       </section>
