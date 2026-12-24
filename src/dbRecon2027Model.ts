@@ -169,6 +169,21 @@ export const SNAPSHOTS: { key: SnapshotKey; label: string; short: string; angle:
 
 export const AGENT_SNAPSHOTS: SnapshotKey[] = ["dec23", "current"];
 
+/**
+ * Locked Stretch 2027 coverage targets as a share of `total_contacts`.
+ * Counts are always `Math.round(totalContacts * targetPct)` so TEAM and AGENT
+ * views stay accurate on every future snapshot.
+ */
+export const DB_RECON_2027_TARGETS = {
+  ylopo_link: 0.85,
+  good_email: 0.60,
+  full_address: 0.80,
+  seller_report_fub: 0.40,
+  effective_seller_alert: 0.40,
+} as const;
+
+export type DbRecon2027TargetId = keyof typeof DB_RECON_2027_TARGETS;
+
 export const TIERS: { id: TierId; label: string; short: string; criteria: string; min: number; max: number; asset: string }[] = [
   { id: "preflight", label: "Stage 1: Baseline", short: "Baseline", criteria: "Under 25% of the TX seller-alert queue is complete", min: 0, max: 24.9, asset: "tier-preflight.webp" },
   { id: "taxi", label: "Stage 2: Building Coverage", short: "Building Coverage", criteria: "25–49% of the TX seller-alert queue is complete", min: 25, max: 49.9, asset: "tier-taxi.webp" },
@@ -221,6 +236,40 @@ export function fmtDelta(v: number | null | undefined): string {
 export function pctOf(part: number | null, whole: number | null): number | null {
   if (part == null || whole == null || whole === 0) return null;
   return (part / whole) * 100;
+}
+
+/** Stretch target count from total contacts. Null/negative totals stay null; 0 stays 0. */
+export function stretchTargetCount(totalContacts: number | null, targetPct: number): number | null {
+  if (totalContacts == null || !Number.isFinite(totalContacts) || totalContacts < 0) return null;
+  if (!Number.isFinite(targetPct) || targetPct < 0) return null;
+  return Math.round(totalContacts * targetPct);
+}
+
+/** Percent of the Stretch target. Target 0 or missing → null (never NaN / Infinity). */
+export function pctOfTarget(actual: number | null, targetCount: number | null): number | null {
+  if (actual == null || targetCount == null || targetCount === 0) return null;
+  return (actual / targetCount) * 100;
+}
+
+/** Progress-bar fill scaled to the Stretch target, capped at 100. */
+export function targetFillPct(actual: number | null, targetCount: number | null): number {
+  const pct = pctOfTarget(actual, targetCount);
+  if (pct == null || !Number.isFinite(pct)) return 0;
+  return Math.max(0, Math.min(100, pct));
+}
+
+export function contactsToTarget(actual: number | null, targetCount: number | null): number | null {
+  if (actual == null || targetCount == null) return null;
+  return Math.max(0, targetCount - actual);
+}
+
+export function targetMet(actual: number | null, targetCount: number | null): boolean {
+  return actual != null && targetCount != null && targetCount > 0 && actual >= targetCount;
+}
+
+export function fmtTargetPct(targetPct: number): string {
+  if (!Number.isFinite(targetPct)) return "—";
+  return `${Math.round(targetPct * 100)}%`;
 }
 
 export function deltaOf(current: number | null, baseline: number | null): number | null {
@@ -495,6 +544,8 @@ export type FullDbMetric = {
   value: number | null;
   total: number | null;
   baseline: number | null;
+  targetPct: number;
+  targetCount: number | null;
 };
 
 export function fullDatabaseMetrics(args: {
@@ -508,10 +559,14 @@ export function fullDatabaseMetrics(args: {
   baseAddress: number | null;
   baseSellerAlert: number | null;
 }): FullDbMetric[] {
+  const target = (id: DbRecon2027TargetId) => ({
+    targetPct: DB_RECON_2027_TARGETS[id],
+    targetCount: stretchTargetCount(args.total, DB_RECON_2027_TARGETS[id]),
+  });
   return [
-    { id: "ylopo_link", label: "Has Ylopo Link", value: args.ylopo, total: args.total, baseline: args.baseYlopo },
-    { id: "good_email", label: "Good Email", value: args.email, total: args.total, baseline: args.baseEmail },
-    { id: "full_address", label: "Full Address", value: args.address, total: args.total, baseline: args.baseAddress },
-    { id: "seller_report_fub", label: "Ylopo Seller Alert Link", value: args.sellerAlert, total: args.total, baseline: args.baseSellerAlert },
+    { id: "ylopo_link", label: "Has Ylopo Link", value: args.ylopo, total: args.total, baseline: args.baseYlopo, ...target("ylopo_link") },
+    { id: "good_email", label: "Good Email", value: args.email, total: args.total, baseline: args.baseEmail, ...target("good_email") },
+    { id: "full_address", label: "Full Address", value: args.address, total: args.total, baseline: args.baseAddress, ...target("full_address") },
+    { id: "seller_report_fub", label: "Ylopo Seller Alert Link", value: args.sellerAlert, total: args.total, baseline: args.baseSellerAlert, ...target("seller_report_fub") },
   ];
 }
