@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { supabase } from "./sb";
+import { AgentPin } from "./agentPin";
 import "./dbRecon2027.css";
 import {
   AGENT_SNAPSHOTS,
@@ -360,6 +361,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
 
   const selectedAgent = roster.find((a) => a.fub_user_id === agentId) ?? roster[0] ?? null;
   const filteredRoster = roster.filter((a) => agentDisplayName(a).toLowerCase().includes(agentQuery.trim().toLowerCase()) || a.sheet_name.toLowerCase().includes(agentQuery.trim().toLowerCase()));
+  const tunerRoster = selectedAgent && !filteredRoster.some((a) => a.fub_user_id === selectedAgent.fub_user_id) ? [selectedAgent, ...filteredRoster] : filteredRoster;
 
   const grain = { ["--ck-grain" as string]: `url(${assetUrl("panel-grain.svg")})` } as CSSProperties;
 
@@ -715,6 +717,31 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
         </div>
       </header>
 
+      {mode === "AGENT" && isStaff ? (
+        <AgentPin tone="recon">
+          <div className="agent-tuner">
+            <label>
+              <span className="ck-placard">Search agents</span>
+              <input value={agentQuery} onChange={(e) => setAgentQuery(e.target.value)} placeholder="Name" />
+            </label>
+            <label>
+              <span className="ck-placard">Agent</span>
+              <select
+                value={selectedAgent?.fub_user_id ?? ""}
+                onChange={(e) => { setAgentId(Number(e.target.value)); bumpGears(1); }}
+                aria-label="Select agent"
+              >
+                {tunerRoster.map((a) => (
+                  <option key={a.fub_user_id} value={a.fub_user_id}>{agentDisplayName(a)}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => stepAgent(-1)}>Prev</button>
+            <button type="button" onClick={() => stepAgent(1)}>Next</button>
+          </div>
+        </AgentPin>
+      ) : null}
+
       <section className="recon-deck">
         <div className="recon-bay">
           <div className="ck-placard" style={{ textAlign: "center" }}>Snapshot</div>
@@ -895,32 +922,6 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
 
         {mode === "AGENT" ? (
           <>
-            {isStaff ? (
-              <div className="recon-panel">
-                <h2>Agent Tuner</h2>
-                <div className="agent-tuner">
-                  <label>
-                    <span className="ck-placard">Search agents</span>
-                    <input value={agentQuery} onChange={(e) => setAgentQuery(e.target.value)} placeholder="Name" />
-                  </label>
-                  <button type="button" onClick={() => stepAgent(-1)}>Prev</button>
-                  <button type="button" onClick={() => stepAgent(1)}>Next</button>
-                </div>
-                <div className="agent-radios" role="radiogroup" aria-label="Select agent">
-                  {filteredRoster.map((a) => (
-                    <label key={a.fub_user_id} className={selectedAgent?.fub_user_id === a.fub_user_id ? "on" : ""}>
-                      <input
-                        type="radio"
-                        name="recon-agent"
-                        checked={selectedAgent?.fub_user_id === a.fub_user_id}
-                        onChange={() => { setAgentId(a.fub_user_id); bumpGears(1); }}
-                      />
-                      {agentDisplayName(a)}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             <div className="recon-panel">
               <h2>{selectedAgent ? agentDisplayName(selectedAgent) : "Your readiness"}</h2>
               <div className="ready-meter">

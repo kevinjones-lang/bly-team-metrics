@@ -1,7 +1,8 @@
 // Multi-Year Trends tab: one year x month table per metric, report-month and scope selectors, print layout.
 // Data: payload.myt from myt_build.py (tracker metrics first, Bly Team Metrics Tracker sheet fills gaps). Null = no source coverage, shown as an em dash (never zero-filled).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { usePersist } from "./agent";
+import { usePersist, AgentSelect } from "./agent";
+import { AgentPin } from "./agentPin";
 import { createPortal } from "react-dom";
 import "./myt.css";
 import { useChartTip, ChartTip, monthRows, exactN, exactUsd } from "./chartTip";
@@ -346,12 +347,20 @@ export default function Myt({ data, lrOn = true, agent, setAgent, agentList }: {
   const v = lrOn ? "all" : "x";
   return (
     <div className="myt">
+      {setAgent || agent ? <AgentPin><AgentSelect /></AgentPin> : (
+        <AgentPin>
+          <label className="agentsel"><span>Scope</span>
+            <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Select agent">
+              {scopes.map((s) => <option key={s} value={s}>{s === "team" ? "The Bly Team (company)" : s}</option>)}
+            </select>
+          </label>
+        </AgentPin>
+      )}
       <div className="section myt-controls">
         <h2 className="serif">Multi-Year Trends</h2>
         <p className="caption">{D.mls_note ? <>{D.mls_note} Live tracker from {D.liveYear0}. Both eras count a deal where we had both sides as 2 sides, volume on each side. </> : null}Yearly view: <a href="#/history">History</a> and the <a href="#/history-report">multi-year trend report</a>.</p>
         <p className="caption">One table per metric, a row for each year since {D.years[0]} ({D.liveYear0 ? D.years[0] + "–" + (D.liveYear0 - 1) + " from MLS, Deb's MLS ID only; " + D.liveYear0 + " on from the tracker" : "as far back as Sisu goes"}), Jan–Dec, the year total, and MOM, YOY and YTD change for the report month. A dash (—) means no source covers that month. It is not a zero. Leases and referrals follow the global toggle in Filters. Each table is tagged with its source: Tracker (Sisu, FUB, eXp file, P&amp;L), Recruiting sheet (By The Numbers, snapshot {D.asof?.recruiting}), Bly sheet (Bly Team Metrics Tracker, snapshot {D.asof?.sheet}), or a combination. Tracker numbers win wherever they cover the same month; for recruiting, the recruiting sheet wins over the Bly sheet; the Bly sheet fills the rest. Recruiting tables show counts only.</p>
         <div className="myt-ctl">
-          <label>Scope<select value={scope} onChange={(e) => { const x = e.target.value; if (setAgent) setAgent(x === "team" ? null : (agentList ?? []).find((a) => lkey(a) === lkey(x)) ?? null); else setScope(x); }}>{scopes.map((s) => <option key={s} value={s}>{s === "team" ? "The Bly Team (company)" : s}</option>)}</select></label>
           <label>Report month<select value={ym} onChange={(e) => setYm(e.target.value)}>{opts.map((o) => <option key={o} value={o}>{MONL[+o.slice(5) - 1]} {o.slice(0, 4)}</option>)}</select></label>
           <label>Section<select value={grp} onChange={(e) => setGrp(e.target.value)}><option value="all">All sections</option>{groupsAll.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
           <button className="myt-pick-btn" onClick={() => setPick(true)} aria-haspopup="dialog">Metrics · {chosen.length} of {scopeMetrics.filter((m) => groups.includes(m.group)).length}</button>

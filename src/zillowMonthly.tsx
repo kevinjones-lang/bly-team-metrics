@@ -67,7 +67,7 @@ export function AgentMonthlyProgress({
   const zhlReady = byMonthLoaded(data, "zhl");
   const anyReady = buyerReady || zhlReady;
   const names = useMemo(() => namesFromBoards(data, months), [data, months]);
-  const [who, setWho] = useState(focus && names.some((n) => sameAgent(n, focus)) ? (names.find((n) => sameAgent(n, focus)) || names[0] || "") : (names[0] || ""));
+  const who = focus && names.some((n) => sameAgent(n, focus)) ? (names.find((n) => sameAgent(n, focus)) || names[0] || "") : (names[0] || "");
   const buyerMetrics = useMemo(() => presentMetrics(data, months, BUYER_METRICS), [data, months]);
   const zhlMetrics = useMemo(() => presentMetrics(data, months, ZHL_METRICS), [data, months]);
   const compareOpts = [...buyerMetrics, ...zhlMetrics];
@@ -111,14 +111,6 @@ export function AgentMonthlyProgress({
             : `${missingMonths.map((m) => monthYearLabel(m)).join(", ")} ${missingMonths.length === 1 ? "has" : "have"} not been loaded yet.`}
         </p>
       ) : null}
-      <div className="zl-leader-filters">
-        <label className="agentsel" style={{ maxWidth: 320 }}>
-          <span>Agent</span>
-          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Agent monthly progress">
-            {names.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-      </div>
       <h3 className="serif" style={{ fontSize: 18, marginTop: 12 }}>{who || "Agent"} · {yearInfo.year} trajectory</h3>
       <div className="tablewrap">
         <table className="zl-table zl-progress">

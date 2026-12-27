@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Overview, num, mins } from "./FubAudit";
-import { useAgent, TeamOnly, AgentBanner, pickAgent, usePersist } from "./agent";
+import { useAgent, TeamOnly, AgentBanner, AgentSelect, pickAgent, usePersist } from "./agent";
+import { AgentPin } from "./agentPin";
 import { Table, type Ratios } from "./kit";
 
 const AI = "Jesse Jones";
@@ -106,9 +107,16 @@ function Stale({ v, agent }: { v?: any; agent?: string | null }) {
   const rows = who === "__team" ? v.team_excl_jesse : who === "__ai" ? v.jesse_ai_book : v.by_agent?.[who];
   const per = agents.map((a) => { const r = v.by_agent[a] ?? {}; const tot = (b: string) => stages.reduce((s, st) => s + (r[st]?.[b] ?? 0), 0); const total = stages.reduce((s, st) => s + (r[st]?.total ?? 0), 0);
     return { name: a, total, never: tot("never"), d90: tot("90+"), fresh: tot("0-7"), pctStale: total ? (100 * (tot("never") + tot("90+"))) / total : null }; });
-  return <div className="page-body"><Head v={v} t="Stale pipeline" /><AgentBanner note="This agent's active book" />
+  return <div className="page-body"><Head v={v} t="Stale pipeline" />
+    {agent ? <AgentPin><AgentSelect /></AgentPin> : (
+      <AgentPin>
+        <label className="agentsel"><span>Whose book</span>
+          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose book"><option value="__team">Team (excl. AI dialer)</option><option value="__ai">Fello AI dialer book (Jesse Jones)</option>{agents.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+        </label>
+      </AgentPin>
+    )}
+    <AgentBanner note="This agent's active book" />
     <section className="section"><h2 className="serif">Active stage × days since last human call</h2>
-      {agent ? null : <div className="fa-filters"><select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose book"><option value="__team">Team (excl. AI dialer)</option><option value="__ai">Fello AI dialer book (Jesse Jones)</option>{agents.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>}
       {rows ? <Heat rows={rows} stages={stages} /> : <p className="caption">—</p>}
       <Def t={v.definition} /><p className="caption">"Never" = no human call since Jul 1, 2025. Texts and emails are not counted.</p></section>
     <section className="section"><h2 className="serif">By agent</h2>
@@ -174,6 +182,7 @@ export default function FubSection({ data }: { data?: any }) {
   const cur = useMemo(() => FUB_TABS.find((t) => t.id === tab)!, [tab]);
   return <div className="fubaudit fubtabs">
     <nav className="ft-tabs" aria-label="FUB views">{FUB_TABS.map((t) => <a key={t.id} href={href(`#/fub-audit/${t.id}`)} className={t.id === tab ? "on" : ""} aria-current={t.id === tab ? "page" : undefined}>{t.label}</a>)}</nav>
+    {agent && tab !== "stale" ? <AgentPin><AgentSelect /></AgentPin> : null}
     {cur.render(data, agent)}
   </div>;
 }
