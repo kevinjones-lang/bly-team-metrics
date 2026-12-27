@@ -1,7 +1,8 @@
 // Main Team screen: Snapshot / Pacing / CEO (Sisu-style layouts in The Bly Team brand). Hand-written; contains no data.
 import { useMemo, useState } from "react";
 import "./mainscreen.css";
-import { usePersist } from "./agent";
+import { usePersist, AgentSelect } from "./agent";
+import { AgentPin } from "./agentPin";
 import { Table } from "./kit";
 import { YoYCard } from "./History";
 
@@ -44,9 +45,10 @@ export default function MainScreen({ data: data0, lrOn, tab, setTab, agent }: P)
   if (!data0) return <div className="mx-note">Main screen data is not in this snapshot yet. It appears after the next daily pipeline run.</div>;
   const data = agent ? agentData(data0, agent) : data0;
   const bar = <div className="mx-sub" role="tablist">{MAIN_TABS.map((t) => <button key={t.value} role="tab" aria-selected={tab === t.value} className={tab === t.value ? "on" : ""} onClick={() => setTab(t.value)}>{t.label}</button>)}</div>;
-  if (!data) return <div className="mx">{bar}<div className="agentbanner"><b className="serif">{agent}</b><span>— No Sisu production recorded for this agent in this snapshot.</span></div></div>;
+  if (!data) return <div className="mx">{bar}{agent ? <AgentPin><AgentSelect /></AgentPin> : null}<div className="agentbanner"><b className="serif">{agent}</b><span>— No Sisu production recorded for this agent in this snapshot.</span></div></div>;
   return (<div className="mx">
     {bar}
+    {agent ? <AgentPin><AgentSelect /></AgentPin> : null}
     {agent && tab !== "details" ? <div className="agentbanner"><b className="serif">{agent}</b><span>Closed units and volume = closed sales credited to the working agent (Sisu; SkySlope's working agent and close date for Sisu rows with no agent; leases & referrals excluded; one agent on both sides = 2; team agents on one side split it). Team totals use eXp transaction IDs, so agents do not sum to the team. {data.agoal ? "Goal from the agent's own Sisu goal." : "No goal for this agent in the data, so no goal line."}</span></div> : null}
     {tab === "snapshot" ? <Snapshot d={data} v={lrOn ? "all" : "x"} /> : null}
     {tab === "pacing" ? <Pacing d={data} v={lrOn ? "all" : "x"} /> : null}
@@ -152,9 +154,13 @@ function Pacing({ d, v }: { d: any; v: string }) {
       <Ring value={g(s, k)} label={`${s === "b" ? "Buyer" : "Seller"} ${l}`} /></div>))}
   </div>);
   return (<div className="mx-stack">
+    {d.agent ? null : (
+      <AgentPin>
+        <label className="mx-field"><span>Scope</span><select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Select agent"><option value="team">Whole team</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+      </AgentPin>
+    )}
     <div className="mx-filters">
       <label className="mx-field"><span>Period</span><select value={per} onChange={(e) => setPer(e.target.value)}>{PERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
-      {d.agent ? null : <label className="mx-field"><span>Scope</span><select value={who} onChange={(e) => setWho(e.target.value)}><option value="team">Whole team</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
       <span className="mx-hint">{d.periods[per][0]} to {d.periods[per][1]} · Sisu dates{who !== "team" ? " · closed units & volume = working agent, sales only (SkySlope close date when matched)" : " · team closed units = eXp transaction IDs, both-sides deal = 2"}</span>
     </div>
     {G ? <GoalBanner d={d} v={v} /> : null}

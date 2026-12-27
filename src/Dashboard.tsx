@@ -3,7 +3,8 @@
 import { Page, Section, Text, Table, Grid, Segmented, Select, Toggle, Bars, ColumnSeries, Rows, Properties, Legend, Fragment, useGrokTheme, useState, useMemo } from "./kit";
 import Myt from "./Myt";
 import MainScreen from "./MainScreen";
-import { useAgent, TeamOnly, sameAgent, usePersist } from "./agent";
+import { useAgent, TeamOnly, sameAgent, usePersist, AgentSelect } from "./agent";
+import { AgentPin } from "./agentPin";
 import Ask from "./Ask";
 
 let D: any = null;
@@ -220,11 +221,17 @@ export default function Dashboard() {
         <img src={LOGO} alt="Bly Team, eXp Realty" style={{ height: 40, width: "auto", maxWidth: "100%", objectFit: "contain" }} />
       </div>
       <Segmented options={TABS} value={tab} onChange={pickTab} />
+      {tab === "agents" ? (
+        <AgentPin>
+          {!gA ? <Select label="Agent (drill-down)" options={agentOpts} value={agent} onChange={setAgent} /> : <AgentSelect />}
+        </AgentPin>
+      ) : gA && tab !== "myt" && tab !== "team" ? (
+        <AgentPin><AgentSelect /></AgentPin>
+      ) : null}
       <Section heading="Filters">
-        <Grid columns={tab === "agents" ? 3 : 2} plain>
+        <Grid columns={2} plain>
           <Segmented options={[{ value: "mtd", label: "MTD" }, { value: "lm", label: "Last month" }, { value: "ytd", label: "YTD" }, { value: "t30", label: "Last 30d" }]} value={per} onChange={(v: string) => setPer(v as Per)} />
           <Toggle label="Include leases & referrals (all GCI and ISA)" value={lrOn === "on"} onChange={(v: boolean) => setLrOn(v ? "on" : "off")} />
-          {tab === "agents" && !gA ? <Select label="Agent (drill-down)" options={agentOpts} value={agent} onChange={setAgent} /> : null}
         </Grid>
         <Text>{`Showing ${label} · ${PL[per]} (${D.periods[per][0]} to ${D.periods[per][1]}) · GCI ${LRL}. Each figure is labelled with its source.`}</Text>
       </Section>

@@ -43,7 +43,7 @@
   .navopen .sidebar { transform: none; }
   .navopen .scrim { display: block; position: fixed; inset: 0; background: rgba(18,21,28,.5); z-index: 40; }
 }
-.ft-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 16px; position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); background: var(--ivory); z-index: 5; scrollbar-width: none; }
+.ft-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 16px; position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); background: var(--ivory); z-index: 11; scrollbar-width: none; }
 .ft-tabs a { flex: 0 0 auto; padding: 12px 14px; min-height: 44px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; border-bottom: 3px solid transparent; white-space: nowrap; }
 .ft-tabs a.on { color: var(--blue); border-bottom-color: var(--blue); }
 .ft-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }

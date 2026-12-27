@@ -1,6 +1,7 @@
 // Team Leaderboard for #/zillow: all agents from payload.zillow.agents.agents, ranked High → Fair → Low, then PCVR.
 import { useMemo, useState } from "react";
-import { sameAgent } from "./agent";
+import { sameAgent, AgentSelect } from "./agent";
+import { AgentPin } from "./agentPin";
 import { SortableAgentTable, type Col } from "./zillowTable";
 import { shortDate } from "./zillowPeriods";
 
@@ -140,6 +141,7 @@ export function LeaderboardTab({
   if (!ranked.length) {
     return (
       <section className="section">
+        <AgentPin><AgentSelect /></AgentPin>
         <h2 className="serif">Team Leaderboard</h2>
         <div className="zl-banner">The agent leaderboard is not in this snapshot yet.</div>
       </section>
@@ -148,6 +150,7 @@ export function LeaderboardTab({
 
   return (
     <section className="section">
+      <AgentPin><AgentSelect /></AgentPin>
       <h2 className="serif">Team Leaderboard</h2>
       <p className="zl-cap">
         {ranked.length} agents · {period}. Sorted High → Fair → Low, then Predicted CVR.

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase, SB_URL } from "./sb";
 import { Table } from "./kit";
+import { AgentPin } from "./agentPin";
 
 type Msg = { role: "user" | "assistant"; content: string; tag?: string };
 
@@ -77,6 +78,13 @@ export default function Ask({ data }: { data: any }) {
   const tone: Record<string, string> = { danger: "#9B2C2C", warning: "#C0A062", success: "#2F6B3A", neutral: "#00519B" };
   return (
     <div className="ask">
+      <AgentPin>
+        <label className="field">Coaching prep for
+          <select value={agent} onChange={(e) => { setAgent(e.target.value); if (e.target.value) prebuilt(e.target.value, "Coaching prep for " + (data.agents.find((a: any) => a.k === e.target.value)?.n || "")); }} aria-label="Select agent">
+            <option value="">Choose an agent…</option>
+            {(data.agents || []).map((a: any) => <option key={a.k} value={a.k}>{a.n}</option>)}
+          </select></label>
+      </AgentPin>
       <div className="section">
         <h2 className="serif">This week's insights</h2>
         <p className="caption">{`Top things to act on, rebuilt by the daily pipeline · snapshot ${data.asof}`}</p>
@@ -91,13 +99,6 @@ export default function Ask({ data }: { data: any }) {
         <h2 className="serif">Ask the coach</h2>
         <p className="caption">{llm ? "Ask anything about production, pipeline, leads or activity. Answers follow team rules (dedupe, AI dialer excluded, GCI labeled by source)." : "Prebuilt answers from today's snapshot. Free-form AI chat turns on when an LLM key is configured."}</p>
         <div className="chips">{CHIPS.map(([k, l]) => <button key={k} className="chip" onClick={() => prebuilt(k, l)}>{l}</button>)}</div>
-        <div className="agentpick">
-          <label className="field">Coaching prep for
-            <select value={agent} onChange={(e) => { setAgent(e.target.value); if (e.target.value) prebuilt(e.target.value, "Coaching prep for " + (data.agents.find((a: any) => a.k === e.target.value)?.n || "")); }}>
-              <option value="">Choose an agent…</option>
-              {(data.agents || []).map((a: any) => <option key={a.k} value={a.k}>{a.n}</option>)}
-            </select></label>
-        </div>
         <div className="chat">
           {msgs.map((m, k) => m.role === "user" ? <div key={k} className="bubble me">{m.content}</div>
             : <div key={k} className="bubble bot">{m.tag ? <div className="tag">{m.tag}</div> : null}<Markdown md={m.content} /></div>)}

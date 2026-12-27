@@ -30,7 +30,8 @@
   padding: 18px 16px 22px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;
 }
@@ -545,8 +546,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
+.agent-pin.recon .agent-tuner { width: 100%; }
+.agent-pin.recon .agent-tuner select { min-width: 0; }
 @media (min-width: 720px) {
-  .agent-tuner { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
+  .agent-tuner { grid-template-columns: minmax(0, 1fr) minmax(160px, 1.2fr) auto auto; align-items: end; }
 }
 .agent-tuner input,
 .agent-tuner select,

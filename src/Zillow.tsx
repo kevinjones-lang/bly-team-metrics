@@ -1,7 +1,8 @@
 // Zillow tab v1: mirror of Kahla FUB Tableau Zillow Reporting (normalized staging schema).
 // Sheet-based funnel/L40d/L6m removed. Top 10 teams reserved for Kahla Google Sheet only (null until present).
 import { useEffect, useMemo, useState } from "react";
-import { useAgent, sameAgent, AgentBanner, usePersist, setHashParam } from "./agent";
+import { useAgent, sameAgent, AgentBanner, AgentSelect, usePersist, setHashParam } from "./agent";
+import { AgentPin } from "./agentPin";
 import "./fubaudit.css";
 import "./zillow.css";
 import { SortableAgentTable, TotalsCheck, computeTotals, type Col } from "./zillowTable";
@@ -211,6 +212,7 @@ function PerformanceTab({ data, agentRow }: { data: any; agentRow: any | null })
   const ops = P.ops_health || {};
   return (
     <>
+      <AgentPin><AgentSelect /></AgentPin>
       {agentRow ? (
         <div className="zl-myscore">
           <h2 className="serif">My score · {agentRow.agent}</h2>
@@ -800,6 +802,7 @@ function AgentsTab({ data, focus, monthSel, yearInfo }: { data: any; focus: stri
 
   return (
     <section className="section">
+      <AgentPin><AgentSelect /></AgentPin>
       <h2 className="serif">Agent board</h2>
       <Seg options={opts} value={active} onChange={setCat} />
       {active === "progress" ? (
