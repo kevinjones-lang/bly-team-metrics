@@ -202,6 +202,7 @@ export type YlopoData = {
   } | null;
   history?: HistoryRow[] | null;
   daily_snapshots?: DailySnapshot[] | null;
+  client_engagement?: unknown;
 };
 
 export type Read =

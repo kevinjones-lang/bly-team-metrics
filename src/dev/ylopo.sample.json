@@ -2272,5 +2272,137 @@
    },
    "admin_users": 112
   }
- ]
+ ],
+ "client_engagement": {
+   "as_of": "2026-12-27T14:14:00-06:00",
+   "data_through_date": "2026-12-26",
+   "source": "stars.ylopo.com/v2/performance",
+   "database_performance_live": {
+     "actively_monitoring": 57604,
+     "actively_nurturing": 29100,
+     "priority_alert_leads_30d": 226
+   },
+   "december_split_2026": {
+     "nov_2026": {
+       "days": 30,
+       "return_visits": 1940,
+       "return_visits_per_day": 64.7,
+       "email_all_sent": 25621,
+       "email_all_opens": 14951,
+       "email_all_clicks": 1176,
+       "email_all_clicks_per_day": 39.2
+     },
+     "dec_1_15": {
+       "days": 15,
+       "return_visits": 770,
+       "return_visits_per_day": 51.3,
+       "email_all_sent": 11648,
+       "email_all_opens": 5529,
+       "email_all_clicks": 518,
+       "email_all_clicks_per_day": 34.5
+     },
+     "dec_16_26": {
+       "days": 11,
+       "return_visits": 706,
+       "return_visits_per_day": 64.2,
+       "email_all_sent": 13762,
+       "email_all_opens": 4586,
+       "email_all_clicks": 389,
+       "email_all_clicks_per_day": 35.4
+     }
+   },
+   "card_totals": {
+     "mtd": {
+       "label": "MTD (Dec 1–26, 2026)",
+       "engaged_leads": 2769,
+       "return_visits": 1476,
+       "remarketing": { "site_returns": 3893, "new_registered": 1, "re_registrations": 14, "spend": 922 },
+       "ai_texting": { "sent": 0, "leads": 0, "responded": 0, "rate_pct": 0.0 },
+       "email": {
+         "all": { "sent": 25414, "unique_opens": 2826, "open_rate_pct": 19.9, "unique_clicks": 317, "click_rate_pct": 2.2 },
+         "buyer": { "sent": 18840, "unique_opens": 1877, "open_rate_pct": 20.0, "unique_clicks": 218, "click_rate_pct": 2.3 },
+         "seller": { "sent": 6410, "unique_opens": 1149, "open_rate_pct": 19.3, "unique_clicks": 99, "click_rate_pct": 1.7 },
+         "bonded": { "sent": 164, "unique_opens": 55, "open_rate_pct": 64.7, "unique_clicks": 26, "click_rate_pct": 30.6 }
+       }
+     },
+     "last_30_days": {
+       "label": "Last 30 Days (Nov 28–Dec 26)",
+       "engaged_leads": 2866,
+       "remarketing": { "site_returns": 3893, "new_registered": 1, "re_registrations": 14, "spend": 922 },
+       "ai_texting": { "sent": 0, "leads": 0, "responded": 0, "rate_pct": 0.0 },
+       "email": {
+         "all": { "sent": 27876, "unique_opens": 2946, "open_rate_pct": 19.6, "unique_clicks": 343, "click_rate_pct": 2.3 },
+         "buyer": { "sent": 21248, "unique_opens": 1996, "open_rate_pct": 19.4, "unique_clicks": 243, "click_rate_pct": 2.4 },
+         "seller": { "sent": 6453, "unique_opens": 1161, "open_rate_pct": 19.4, "unique_clicks": 100, "click_rate_pct": 1.7 },
+         "bonded": { "sent": 175, "unique_opens": 57, "open_rate_pct": 66.3, "unique_clicks": 26, "click_rate_pct": 30.2 }
+       }
+     },
+     "last_6_months": {
+       "label": "Last 6 Months (Jul–Dec 26)",
+       "engaged_leads": 4745,
+       "remarketing": { "site_returns": 20745, "new_registered": 90, "re_registrations": 105, "spend": 6388 },
+       "ai_texting": { "sent": 15468, "leads": 5230, "responded": 422, "rate_pct": 8.1 },
+       "email": {
+         "all": { "sent": 166830, "unique_opens": 4825, "open_rate_pct": 27.6, "unique_clicks": 1031, "click_rate_pct": 5.9 },
+         "buyer": { "sent": 157062, "unique_opens": 3781, "open_rate_pct": 30.1, "unique_clicks": 902, "click_rate_pct": 7.2 },
+         "seller": { "sent": 8674, "unique_opens": 1334, "open_rate_pct": 20.5, "unique_clicks": 137, "click_rate_pct": 2.1 },
+         "bonded": { "sent": 1094, "unique_opens": 185, "open_rate_pct": 67.8, "unique_clicks": 98, "click_rate_pct": 35.9 }
+       }
+     },
+     "ytd_2026": {
+       "label": "2026 YTD (Jan 1–Dec 26)",
+       "engaged_leads": 6016,
+       "return_visits": 16829,
+       "remarketing": { "site_returns": 36761, "new_registered": 205, "re_registrations": 138, "spend": 13136 },
+       "ai_texting": { "sent": 18010, "leads": 5821, "responded": 604, "rate_pct": 10.4 },
+       "email": {
+         "all": { "sent": 299051, "unique_opens": 6715, "open_rate_pct": 31.9, "unique_clicks": 1808, "click_rate_pct": 8.6 },
+         "buyer": { "sent": 284307, "unique_opens": 5488, "open_rate_pct": 34.1, "unique_clicks": 1625, "click_rate_pct": 10.1 },
+         "seller": { "sent": 12678, "unique_opens": 1592, "open_rate_pct": 23.9, "unique_clicks": 206, "click_rate_pct": 3.1 },
+         "bonded": { "sent": 2066, "unique_opens": 295, "open_rate_pct": 70.6, "unique_clicks": 167, "click_rate_pct": 40.0 }
+       }
+     },
+     "last_year_2025": {
+       "label": "2025 Full Year",
+       "engaged_leads": 2051,
+       "return_visits": 14498,
+       "remarketing": { "site_returns": 20970, "new_registered": 84, "re_registrations": 123, "spend": 13608 },
+       "ai_texting": { "sent": 14473, "leads": 3018, "responded": 505, "rate_pct": 16.7 },
+       "email": {
+         "all": { "sent": 5100, "unique_opens": 1189, "open_rate_pct": 63.5, "unique_clicks": 115, "click_rate_pct": 6.1 },
+         "buyer": { "sent": 4688, "unique_opens": 1063, "open_rate_pct": 65.1, "unique_clicks": 103, "click_rate_pct": 6.3 },
+         "seller": { "sent": 357, "unique_opens": 161, "open_rate_pct": 54.9, "unique_clicks": 13, "click_rate_pct": 4.4 },
+         "bonded": { "sent": 55, "unique_opens": 21, "open_rate_pct": 72.4, "unique_clicks": 12, "click_rate_pct": 41.4 }
+       }
+     }
+   },
+   "monthly_2026": [
+     { "month": "Jan", "days": 31, "return_visits": 1067, "engaged_daily_sum": 5695, "email_all": { "sent": 10590, "opens": 8188, "clicks": 463 }, "email_buyer": { "sent": 9835, "opens": 7781, "clicks": 398 }, "email_seller": { "sent": 601, "opens": 396, "clicks": 30 } },
+     { "month": "Feb", "days": 28, "return_visits": 966, "engaged_daily_sum": 5644, "email_all": { "sent": 9728, "opens": 7638, "clicks": 417 }, "email_buyer": { "sent": 8999, "opens": 7241, "clicks": 354 }, "email_seller": { "sent": 580, "opens": 383, "clicks": 27 } },
+     { "month": "Mar", "days": 31, "return_visits": 1124, "engaged_daily_sum": 6339, "email_all": { "sent": 11013, "opens": 8528, "clicks": 508 }, "email_buyer": { "sent": 10143, "opens": 8075, "clicks": 435 }, "email_seller": { "sent": 702, "opens": 432, "clicks": 34 } },
+     { "month": "Apr", "days": 30, "return_visits": 1058, "engaged_daily_sum": 5396, "email_all": { "sent": 9948, "opens": 7464, "clicks": 464 }, "email_buyer": { "sent": 9080, "opens": 7042, "clicks": 400 }, "email_seller": { "sent": 734, "opens": 412, "clicks": 36 } },
+     { "month": "May", "days": 31, "return_visits": 1356, "engaged_daily_sum": 7925, "email_all": { "sent": 44237, "opens": 12533, "clicks": 857 }, "email_buyer": { "sent": 43301, "opens": 12117, "clicks": 785 }, "email_seller": { "sent": 783, "opens": 403, "clicks": 39 } },
+     { "month": "Jun", "days": 30, "return_visits": 1873, "engaged_daily_sum": 16465, "email_all": { "sent": 49724, "opens": 27200, "clicks": 1326 }, "email_buyer": { "sent": 48822, "opens": 26953, "clicks": 1266 }, "email_seller": { "sent": 665, "opens": 222, "clicks": 19 } },
+     { "month": "Jul", "days": 31, "return_visits": 1380, "engaged_daily_sum": 14244, "email_all": { "sent": 33081, "opens": 21445, "clicks": 868 }, "email_buyer": { "sent": 32356, "opens": 21211, "clicks": 830 }, "email_seller": { "sent": 545, "opens": 212, "clicks": 16 } },
+     { "month": "Aug", "days": 31, "return_visits": 1168, "engaged_daily_sum": 13012, "email_all": { "sent": 29852, "opens": 17925, "clicks": 735 }, "email_buyer": { "sent": 29143, "opens": 17672, "clicks": 684 }, "email_seller": { "sent": 543, "opens": 235, "clicks": 22 } },
+     { "month": "Sep", "days": 30, "return_visits": 1320, "engaged_daily_sum": 11410, "email_all": { "sent": 21989, "opens": 15548, "clicks": 808 }, "email_buyer": { "sent": 21543, "opens": 15385, "clicks": 758 }, "email_seller": { "sent": 292, "opens": 147, "clicks": 15 } },
+     { "month": "Oct", "days": 31, "return_visits": 2101, "engaged_daily_sum": 12332, "email_all": { "sent": 27858, "opens": 16521, "clicks": 1170 }, "email_buyer": { "sent": 27244, "opens": 16327, "clicks": 1114 }, "email_seller": { "sent": 397, "opens": 181, "clicks": 13 } },
+     { "month": "Nov", "days": 30, "return_visits": 1940, "engaged_daily_sum": 12632, "email_all": { "sent": 25621, "opens": 14951, "clicks": 1176 }, "email_buyer": { "sent": 25005, "opens": 14734, "clicks": 1131 }, "email_seller": { "sent": 426, "opens": 198, "clicks": 9 } },
+     { "month": "Dec", "days": 26, "partial": true, "return_visits": 1476, "engaged_daily_sum": 9659, "email_all": { "sent": 25410, "opens": 10115, "clicks": 907 }, "email_buyer": { "sent": 18836, "opens": 8852, "clicks": 781 }, "email_seller": { "sent": 6410, "opens": 1289, "clicks": 101 } }
+   ],
+   "monthly_2025": [
+     { "month": "Jan", "days": 31, "return_visits": 1235, "engaged_daily_sum": 496, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Feb", "days": 28, "return_visits": 1109, "engaged_daily_sum": 446, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Mar", "days": 31, "return_visits": 1177, "engaged_daily_sum": 497, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Apr", "days": 30, "return_visits": 1036, "engaged_daily_sum": 475, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "May", "days": 31, "return_visits": 1102, "engaged_daily_sum": 534, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Jun", "days": 30, "return_visits": 1310, "engaged_daily_sum": 544, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Jul", "days": 31, "return_visits": 1356, "engaged_daily_sum": 635, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Aug", "days": 31, "return_visits": 1443, "engaged_daily_sum": 694, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Sep", "days": 30, "return_visits": 1473, "engaged_daily_sum": 718, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Oct", "days": 31, "return_visits": 1359, "engaged_daily_sum": 601, "email_all": { "sent": 0, "opens": 0, "clicks": 0 } },
+     { "month": "Nov", "days": 30, "return_visits": 1030, "engaged_daily_sum": 2204, "email_all": { "sent": 3560, "opens": 2717, "clicks": 144 } },
+     { "month": "Dec", "days": 31, "return_visits": 868, "return_visits_dec1_26": 710, "engaged_daily_sum": 1518, "email_all": { "sent": 1541, "opens": 1196, "clicks": 69 } }
+   ]
+ }
 }
