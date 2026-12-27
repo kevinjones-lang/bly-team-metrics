@@ -59,7 +59,7 @@ function Inner({ right, payload, asOf, metricsPending }: { right?: ReactNode; pa
           {asOf && (route === "team" || route === "hub") ? <div className="asof">Snapshot {asOf}</div> : null}
           {metricsPending && !payload && METRICS_ROUTES.has(route)
             ? <div className="center"><div className="spinner" /><p className="caption">Loading the metrics snapshot…</p></div>
-            : <div className="dash" key={item.id + "|" + (agent ?? "")}>{item.render(payload)}</div>}
+            : <div className="dash" key={item.id + "|" + (agent ?? "")}>{item.render(payload, asOf)}</div>}
           <footer className="foot serif">Built to multiply.</footer>
         </main>
       </div>

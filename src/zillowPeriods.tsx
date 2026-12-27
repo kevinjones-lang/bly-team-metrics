@@ -87,6 +87,50 @@ export function periodsAvailable(data: any, cat: "buyer_connections" | "zhl"): P
   return PERIOD_ORDER.filter((p) => !!boardFor(data, cat, p));
 }
 
+const YM_KEY = /^\d{4}-\d{2}$/;
+
+/** Per-agent calendar-month boards: payload.periods.agent_boards[cat].by_month["2026-MM"]. */
+export function byMonthMap(data: any, cat: "buyer_connections" | "zhl"): Record<string, any> | null {
+  const raw = data?.periods?.agent_boards?.[cat]?.by_month;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return raw as Record<string, any>;
+}
+
+export function byMonthLoaded(data: any, cat: "buyer_connections" | "zhl"): boolean {
+  const map = byMonthMap(data, cat);
+  return !!(map && Object.keys(map).some((k) => YM_KEY.test(k) && map[k] && typeof map[k] === "object"));
+}
+
+/** One month's per-agent board, or null when that month is absent. Never invents rows. */
+export function monthBoardFor(data: any, cat: "buyer_connections" | "zhl", ym: string): any | null {
+  if (!YM_KEY.test(ym)) return null;
+  const map = byMonthMap(data, cat);
+  const block = map?.[ym];
+  if (!block || typeof block !== "object" || Array.isArray(block)) return null;
+  return block;
+}
+
+export function boardRows(block: any): any[] {
+  return Array.isArray(block?.rows) ? block.rows : [];
+}
+
+export function monthBoardCaption(block: any, ym: string, partial?: string | null): string {
+  if (!block) return monthChipLabel(ym, partial);
+  const bits: string[] = [];
+  if (typeof block.period === "string" && block.period.trim() && !/^\d{4}-\d{2}$/.test(block.period.trim())) bits.push(block.period.trim());
+  else if (typeof block.period_label === "string" && block.period_label.trim()) bits.push(block.period_label.trim());
+  if (typeof block.date_filter === "string" && block.date_filter.trim()) bits.push(block.date_filter.trim());
+  else if (typeof block.date_window === "string" && block.date_window.trim()) bits.push(block.date_window.trim());
+  const range = shortRange(block.resolved_range) || (typeof block.resolved_range === "string" ? block.resolved_range : null);
+  if (range) bits.push(range);
+  if (typeof block.derived_from === "string" && block.derived_from.trim()) bits.push(`from ${block.derived_from.trim()}`);
+  return bits.join(" · ");
+}
+
+export function agentRowForMonth(block: any, agentName: string, match: (a: string, b: string) => boolean): any | null {
+  return boardRows(block).find((r) => r?.agent && match(String(r.agent), agentName)) || null;
+}
+
 export function fmtVal(kind: string, v: any): string {
   if (!fin(v)) return "—";
   if (kind === "rate") return `${(Math.round(v * 10) / 10).toFixed(1)}%`;

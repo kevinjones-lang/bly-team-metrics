@@ -1,7 +1,7 @@
 // Zillow tab v1: mirror of Kahla FUB Tableau Zillow Reporting (normalized staging schema).
 // Sheet-based funnel/L40d/L6m removed. Top 10 teams reserved for Kahla Google Sheet only (null until present).
 import { useEffect, useMemo, useState } from "react";
-import { useAgent, sameAgent, AgentBanner, usePersist } from "./agent";
+import { useAgent, sameAgent, AgentBanner, usePersist, setHashParam } from "./agent";
 import "./fubaudit.css";
 import "./zillow.css";
 import { SortableAgentTable, TotalsCheck, computeTotals, type Col } from "./zillowTable";
@@ -9,13 +9,17 @@ import {
   MonthlyTable, MonthSummary, PeriodBar, chronoMonths, monthTick, boardFor, periodsAvailable,
   PERIOD_LABEL, shortDate, shortRange, yearMonthsFromData, resolveMonthSel, monthSelIsValid,
   agentPeriodForMonthSel, monthChipLabel, monthYearLabel, prevYearMonth, stagesFromMonth,
-  firstMonthWithData, monthHasAnyValue, type PeriodId, type YearMonths,
+  firstMonthWithData, monthHasAnyValue, monthBoardFor, boardRows, monthBoardCaption,
+  type PeriodId, type YearMonths,
 } from "./zillowPeriods";
+import { LeaderboardTab } from "./zillowLeaderboard";
+import { AgentMonthlyProgress } from "./zillowMonthly";
 
 type Rating = "High" | "Fair" | "Low" | null | undefined;
-type TabId = "performance" | "team" | "funnel" | "agents" | "details" | "glossary" | "top10";
+type TabId = "leaderboard" | "performance" | "team" | "funnel" | "agents" | "details" | "glossary" | "top10";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "leaderboard", label: "Leaderboard" },
   { id: "performance", label: "Performance" },
   { id: "team", label: "Team Details" },
   { id: "funnel", label: "Funnel" },
@@ -24,6 +28,8 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "glossary", label: "Glossary" },
   { id: "top10", label: "Top 10" },
 ];
+
+const TAB_IDS = new Set<string>(TABS.map((t) => t.id));
 
 const ok = (v: any) => typeof v === "number" && isFinite(v);
 const num = (v: any) => (ok(v) ? Math.round(v).toLocaleString("en-US") : "—");
@@ -756,6 +762,7 @@ function AgentsTab({ data, focus, monthSel, yearInfo }: { data: any; focus: stri
     byCat.buyer_connections ? { id: "buyer_connections", label: "Buyer" } : null,
     byCat.zhl ? { id: "zhl", label: "ZHL" } : null,
     byCat.seller_connections ? { id: "seller_connections", label: "Seller" } : null,
+    { id: "progress", label: "Monthly Progress" },
   ].filter(Boolean) as { id: string; label: string }[];
   const [cat, setCat] = usePersist<string>("zag", "summary");
   const active = opts.some((o) => o.id === cat) ? cat : "summary";
@@ -773,26 +780,35 @@ function AgentsTab({ data, focus, monthSel, yearInfo }: { data: any; focus: stri
   const boardCat = active === "buyer_connections" || active === "zhl" ? active : null;
   const avail = boardCat ? periodsAvailable(data, boardCat) : [];
   const mapped = agentPeriodForMonthSel(monthSel, yearInfo);
+  const selectedYm = monthSel === "all" ? null : resolveMonthSel(monthSel, yearInfo);
+  const monthBlock = boardCat && selectedYm ? monthBoardFor(data, boardCat, selectedYm) : null;
+  const [periodOverride, setPeriodOverride] = useState(false);
   useEffect(() => {
+    setPeriodOverride(false);
     if (mapped) setPeriod(mapped);
   }, [monthSel, mapped]); // eslint-disable-line react-hooks/exhaustive-deps
   const per: PeriodId = avail.includes(period) ? period : (avail[0] || "l3m");
-  const board = boardCat ? boardFor(data, boardCat, per) : null;
-  const boardRows: any[] = board?.rows || [];
-  const emptyBoard = !!(boardCat && board && boardRows.length === 0);
-  const earlierMonth = mapped == null;
+  const usingMonthBoard = !!(boardCat && monthBlock && !periodOverride);
+  const board = usingMonthBoard ? monthBlock : (boardCat ? boardFor(data, boardCat, per) : null);
+  const monthRows: any[] = boardRows(board);
+  const emptyBoard = !!(boardCat && board && monthRows.length === 0);
+  const missingMonthBoard = !!(boardCat && selectedYm && !monthBlock && mapped == null && !periodOverride);
   const mtdLab = yearInfo.mtd ? monthYearLabel(yearInfo.mtd) : "MTD";
   const prevYm = yearInfo.mtd ? prevYearMonth(yearInfo.mtd) : null;
   const prevLab = prevYm ? monthYearLabel(prevYm) : "Last month";
-  const snapNote = `Per-agent snapshots are currently available for MTD (${mtdLab}), Last Month (${prevLab} Buyer Connections), Last 3 Months, and YTD.`;
+  const snapNote = `Per-agent snapshots are currently available for MTD (${mtdLab}), Last Month (${prevLab} Buyer Connections), Last 3 Months, and YTD. Individual 2026 months appear here when by_month is in the snapshot.`;
 
   return (
     <section className="section">
       <h2 className="serif">Agent board</h2>
       <Seg options={opts} value={active} onChange={setCat} />
-      {earlierMonth ? (
+      {active === "progress" ? (
+        <AgentMonthlyProgress data={data} yearInfo={yearInfo} focus={focus} monthSel={monthSel} />
+      ) : null}
+      {missingMonthBoard ? (
         <div className="zl-banner" style={{ marginBottom: 12 }}>
-          {snapNote} Use Month to date, Last month, Last 3 months, or Year to date below.
+          {monthChipLabel(selectedYm!, yearInfo.partial)} per-agent {active === "zhl" ? "ZHL" : "Buyer Connections"} counts have not been loaded yet.
+          {" "}{snapNote} Use Month to date, Last month, Last 3 months, or Year to date below.
         </div>
       ) : null}
       {active === "summary" ? (
@@ -815,19 +831,32 @@ function AgentsTab({ data, focus, monthSel, yearInfo }: { data: any; focus: stri
       ) : null}
       {boardCat && avail.length > 1 ? (
         <div className="zl-period" role="group" aria-label="Date range">
-          <Seg options={avail.map((id) => ({ id, label: PERIOD_LABEL[id] }))} value={per} onChange={(v) => setPeriod(v as PeriodId)} />
+          <Seg
+            options={avail.map((id) => ({ id, label: PERIOD_LABEL[id] }))}
+            value={usingMonthBoard || missingMonthBoard ? "" : per}
+            onChange={(v) => { setPeriodOverride(true); setPeriod(v as PeriodId); }}
+          />
         </div>
       ) : null}
-      {boardCat ? <PeriodLine block={board} period={per} refresh={refreshOf(data)} /> : null}
-      {emptyBoard ? (
+      {boardCat && usingMonthBoard && selectedYm ? (
+        <p className="zl-cap" style={{ marginTop: 0 }}>
+          <b>{monthChipLabel(selectedYm, yearInfo.partial)}</b>
+          {` · ${monthBoardCaption(board, selectedYm, yearInfo.partial)}`}
+          {` · Tableau refresh ${refreshOf(data)}`}
+        </p>
+      ) : null}
+      {boardCat && !usingMonthBoard && !missingMonthBoard ? <PeriodLine block={board} period={per} refresh={refreshOf(data)} /> : null}
+      {emptyBoard && !missingMonthBoard ? (
         <div className="zl-banner">
-          {active === "zhl" && per === "prev_month"
-            ? `Last month ZHL agent rows are not in this snapshot (0 agents for ${prevLab}). Use Month to date, Last 3 months, or Year to date.`
-            : `${PERIOD_LABEL[per]} ${active === "zhl" ? "ZHL" : "Buyer Connections"} agent rows are not in this snapshot.`}
+          {usingMonthBoard && selectedYm
+            ? `${monthChipLabel(selectedYm, yearInfo.partial)} ${active === "zhl" ? "ZHL" : "Buyer Connections"} agent rows are empty in this snapshot.`
+            : active === "zhl" && per === "prev_month"
+              ? `Last month ZHL agent rows are not in this snapshot (0 agents for ${prevLab}). Use Month to date, Last 3 months, or Year to date.`
+              : `${PERIOD_LABEL[per]} ${active === "zhl" ? "ZHL" : "Buyer Connections"} agent rows are not in this snapshot.`}
         </div>
       ) : null}
-      {!emptyBoard && active === "buyer_connections" ? <AgentBuyerBoard block={board} focus={focus} /> : null}
-      {!emptyBoard && active === "zhl" ? <AgentZhlBoard block={board} focus={focus} /> : null}
+      {!emptyBoard && !missingMonthBoard && active === "buyer_connections" ? <AgentBuyerBoard block={board} focus={focus} /> : null}
+      {!emptyBoard && !missingMonthBoard && active === "zhl" ? <AgentZhlBoard block={board} focus={focus} /> : null}
       {active === "seller_connections" ? <AgentSellerBoard block={byCat.seller_connections} focus={focus} /> : null}
     </section>
   );
@@ -847,7 +876,7 @@ function AgentBuyerBoard({ block, focus }: { block: any; focus: string | null })
   if (!block) return null;
   const COLS = BUYER_COLS;
   const g = block.grand_total || {};
-  const rows: any[] = block.rows || [];
+  const rows: any[] = boardRows(block);
   return (
     <>
       <p className="zl-cap">{rows.length} agents{block.column_sum_check ? ` · ${block.column_sum_check}` : ""} · <TotalsCheck cols={COLS} totals={computeTotals(COLS, rows, g)} />.</p>
@@ -866,7 +895,7 @@ function AgentZhlBoard({ block, focus }: { block: any; focus: string | null }) {
   if (!block) return null;
   const COLS = ZHL_COLS;
   const g = block.grand_total || {};
-  const rows: any[] = block.rows || [];
+  const rows: any[] = boardRows(block);
   return (
     <>
       <p className="zl-cap">{rows.length} agents{block.column_sum_check ? ` · ${block.column_sum_check}` : ""} · <TotalsCheck cols={COLS} totals={computeTotals(COLS, rows, g)} />.</p>
@@ -1047,9 +1076,10 @@ function Top10Tab({ data }: { data: any }) {
   );
 }
 
-export default function Zillow({ data }: { data?: any }) {
-  const { agent } = useAgent();
-  const [tab, setTab] = usePersist<TabId>("zt", "performance");
+export default function Zillow({ data, asOf }: { data?: any; asOf?: string }) {
+  const { agent, setAgent } = useAgent();
+  const [tabRaw, setTab] = usePersist<string>("ztb", "leaderboard", (v) => TAB_IDS.has(v));
+  const tab: TabId = TAB_IDS.has(tabRaw) ? (tabRaw as TabId) : "leaderboard";
   const yearInfo = useMemo(() => yearMonthsFromData(data), [data]);
   const [monthSelRaw, setMonthSel] = usePersist<string>("zper", "mtd", (v) => v === "mtd" || v === "all" || /^\d{4}-\d{2}$/.test(v));
   const monthSel = monthSelIsValid(monthSelRaw, yearInfo) ? monthSelRaw : "mtd";
@@ -1073,12 +1103,22 @@ export default function Zillow({ data }: { data?: any }) {
   const agentList: any[] = data.agents?.agents || [];
   const agentRow = agent ? agentList.find((a) => sameAgent(a.agent, agent)) : null;
   const refresh = data.last_refresh_label || data.last_refresh || "—";
+  const openMonthlyProgress = (name: string | null) => {
+    if (name) setAgent(name);
+    setHashParam("zag", "progress");
+    setTab("agents");
+  };
 
   return (
     <div className="fubaudit page zillow">
       <div className="asof">Zillow Reporting mirror</div>
       <h1 className="page-title serif">Zillow Preferred</h1>
-      <p className="zl-source">Last Tableau refresh {refresh} · mirrored from Kahla FUB Zillow Reporting{data.pulled_at ? ` · pulled ${data.pulled_at}` : ""}</p>
+      <p className="zl-source">
+        Last Tableau refresh {refresh}
+        {asOf ? ` · snapshot ${asOf}` : ""}
+        {" · mirrored from Kahla FUB Zillow Reporting"}
+        {data.pulled_at ? ` · pulled ${data.pulled_at}` : ""}
+      </p>
       <div className="page-body">
         {agent ? <AgentBanner note={agentRow ? "My-score from Tableau Agent board (L90D)" : "No row for this agent on the Tableau Agent board in this pull"} /> : null}
         <div className="zl-tabs" role="tablist" aria-label="Zillow Reporting sections">
@@ -1089,6 +1129,7 @@ export default function Zillow({ data }: { data?: any }) {
         {(tab === "team" || tab === "funnel" || tab === "agents") && yearInfo.months.length ? (
           <PeriodBar info={yearInfo} value={monthSel} onChange={setMonthSel} />
         ) : null}
+        {tab === "leaderboard" ? <LeaderboardTab data={data} asOf={asOf} focus={agent} onOpenProgress={openMonthlyProgress} /> : null}
         {tab === "performance" ? <PerformanceTab data={data} agentRow={agentRow} /> : null}
         {tab === "team" ? <TeamDetailsTab data={data} monthSel={monthSel} yearInfo={yearInfo} /> : null}
         {tab === "funnel" ? <FunnelTab data={data} monthSel={monthSel} yearInfo={yearInfo} /> : null}

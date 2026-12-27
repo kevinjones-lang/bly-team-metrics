@@ -109,3 +109,20 @@
 .zillow table.zl-monthly th:last-child { background: #EFEBE1; }
 @media (max-width: 560px) { .zillow table.zl-monthly td:first-child { min-width: 120px !important; max-width: 140px; } }
 .zillow table.zl-monthly td, .zillow table.zl-monthly .zl-sortbtn { padding-left: 6px; padding-right: 6px; }
+
+/* Team Leaderboard + monthly progress */
+.zl-asof-stamp { display: inline-block; margin: 10px 0 0; padding: 6px 10px; background: #F3F1EB; border: 1px solid #D6D0C2; border-radius: 4px; font-size: 13px; color: #1A1A1A; }
+.zl-tier-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.zl-tier-pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.zl-tier-pill.High { background: #E6F4EC; color: #1B5E35; }
+.zl-tier-pill.Fair { background: #FBF0D6; color: #8A5A00; }
+.zl-tier-pill.Low { background: #F8E4E4; color: #8A1F1F; }
+.zl-tier-pill.empty { background: #F3F1EB; color: #6B6B6B; }
+.zl-tier-sum { font-size: 13px; color: #6B6B6B; }
+.zl-leader-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0 12px; }
+.zl-leader-filters input, .zl-leader-filters select { flex: 1; min-height: 40px; padding: 8px 10px; border: 1px solid #D6D0C2; border-radius: 4px; font: inherit; }
+.zillow table.zl-table tr.zl-rowclick { cursor: pointer; }
+.zillow table.zl-progress { min-width: 860px; }
+.zillow table.zl-progress td.zl-muted { white-space: normal; color: #6B6B6B; }
+.zillow table.zl-table tr.zl-month-on td, .zillow table.zl-table th.zl-month-on { background: #EAF2FA; }
+.zillow .zl-myscore .ghost.dark { min-height: 40px; }

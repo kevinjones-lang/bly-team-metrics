@@ -32,7 +32,7 @@ function SnapshotMissing({ title }: { title: string }) {
 }
 
 /** Sidebar entries. Add a new component by appending one object; hash route = #/<id>. */
-export type NavItem = { id: string; label: string; hint?: string; render: (payload: any) => ReactNode };
+export type NavItem = { id: string; label: string; hint?: string; render: (payload: any, asOf?: string) => ReactNode };
 /** Kevin-only (not in NAV, so it is never listed for anyone else): Layout adds it only when the server says is_kevin(). The data itself is behind RLS. */
 export const KEVIN_NAV: NavItem = { id: "kevin-mls", label: "Kevin · My MLS History", hint: "Private: your pre-Bly MLS, by brokerage", render: () => <KevinMls /> };
 export const NAV: NavItem[] = [
@@ -46,7 +46,7 @@ export const NAV: NavItem[] = [
   { id: "history-report", label: "Trend Report", hint: "Multi-year, 1997 to today", render: (p) => <TrendReport payload={p} /> },
   { id: "fub-audit", label: "FUB Audit", hint: "Follow Up Boss health", render: (p) => <FubAudit data={p?.fub_audit} /> },
   { id: "fello", label: "Fello", hint: "Felix AI to closing", render: (p) => <Fello data={p?.fello} /> },
-  { id: "zillow", label: "Zillow", hint: "Tableau Preferred mirror", render: (p) => <Zillow data={p?.zillow} /> },
+  { id: "zillow", label: "Zillow", hint: "Tableau Preferred mirror", render: (p, asOf) => <Zillow data={p?.zillow} asOf={asOf} /> },
   { id: "ylopo", label: "Ylopo", hint: "Cost and outcome totals", render: (p) => <Ylopo data={p?.ylopo} /> },
   { id: "recruiting", label: "Recruiting Dynamics", hint: "Agent recruiting funnel", render: (p) => <RecruitingGate data={p?.recruiting} /> },
   { id: "db-reconciliation-2027", label: "DB Recon 2027", hint: "Database Reconciliation 2027 cockpit", render: () => <DbReconciliation2027 /> },
