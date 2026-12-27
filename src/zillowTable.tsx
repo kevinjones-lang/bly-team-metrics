@@ -152,7 +152,7 @@ export function TotalsCheck({ cols, totals }: { cols: Col[]; totals: Record<stri
 }
 
 export function SortableAgentTable({
-  cols, rows, grandTotal, rowKey = "agent", rowStyle, totalLabel = "Total", pinned, totals: totalsIn, className,
+  cols, rows, grandTotal, rowKey = "agent", rowStyle, totalLabel = "Total", pinned, totals: totalsIn, className, onRowClick,
 }: {
   cols: Col[];
   rows: any[];
@@ -165,6 +165,7 @@ export function SortableAgentTable({
   totals?: Record<string, TotalCell>;
   /** Extra class on the table (e.g. zl-monthly). */
   className?: string;
+  onRowClick?: (row: any) => void;
 }) {
   const { sorted, sort, toggle } = useSort(rows, cols);
   const totals = useMemo(() => totalsIn ?? computeTotals(cols, rows, grandTotal), [totalsIn, cols, rows, grandTotal]);
@@ -207,7 +208,12 @@ export function SortableAgentTable({
             </tr>
           )}
           {sorted.map((r, i) => (
-            <tr key={r[rowKey] ?? i} style={rowStyle?.(r)}>
+            <tr
+              key={r[rowKey] ?? i}
+              style={rowStyle?.(r)}
+              className={onRowClick ? "zl-rowclick" : undefined}
+              onClick={onRowClick ? () => onRowClick(r) : undefined}
+            >
               {cols.map((c) => <td key={c.key} className={isNum(c.kind) ? "r" : undefined} style={c.style}>{c.render ? c.render(r) : defaultCell(c, r)}</td>)}
             </tr>
           ))}
