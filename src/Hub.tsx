@@ -27,6 +27,7 @@ export const HUB_TILES: Tile[] = [
   { id: "fello", label: "Fello", hint: "Felix AI to closing", group: "Metrics", route: "fello" },
   { id: "zillow", label: "Zillow Preferred", hint: "Tableau mirror · ratings & coaching", group: "Metrics", route: "zillow" },
   { id: "ylopo", label: "Ylopo", hint: "Cost, leads & closings", group: "Metrics", route: "ylopo" },
+  { id: "ylopo-stars-performance", label: "Ylopo Stars Performance", hint: "Live Ylopo Stars metrics", group: "Metrics", href: "https://stars.ylopo.com/v2/performance", thumb: "hub-thumbs/ylopo.webp" },
   { id: "db-reconciliation-2027", label: "Bly Team Database Reconciliation 2027", hint: "FUB-to-Ylopo health · Dec 7 vs Dec 23 · per-agent", group: "Metrics", route: "db-reconciliation-2027", thumb: "db-recon/hub-tile-db-recon-2027.webp" },
   { id: "recruiting", label: "Recruiting Dynamics", hint: "Live recruiting funnel", group: "Metrics", route: "recruiting" },
   { id: "fub", label: "Follow Up Boss", hint: "agentbly1 CRM", group: "CRM & leads", href: "https://agentbly1.followupboss.com" },
