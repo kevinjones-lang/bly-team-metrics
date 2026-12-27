@@ -1,5 +1,6 @@
 // Ylopo tab. Totals only, from the daily metrics snapshot (schema ylopo.v1). Null renders as "No data" or an em dash, never as zero.
 import { useAgent, AgentBanner } from "./agent";
+import YlopoEngagement from "./YlopoEngagement";
 import "./ylopo.css";
 import {
   closingsUnitNote,
@@ -42,10 +43,16 @@ const FUB_WINDOWS: { key: string; label: string }[] = [
 
 function Empty() {
   return (
-    <div className="gatecard">
-      <h1 className="serif">Ylopo</h1>
-      <p className="rule" />
-      <p>— No data. Not in this snapshot yet. It loads with the next pipeline run.</p>
+    <div className="page ylopo">
+      <h1 className="page-title serif">Ylopo</h1>
+      <div className="page-body">
+        <div className="gatecard">
+          <h1 className="serif">Ylopo</h1>
+          <p className="rule" />
+          <p>— No data. Not in this snapshot yet. It loads with the next pipeline run.</p>
+        </div>
+        <YlopoEngagement />
+      </div>
     </div>
   );
 }
@@ -684,6 +691,7 @@ function Body({ data }: { data: YlopoData }) {
       <Header data={data} days={days} />
       <div className="page-body">
         {agent ? <AgentBanner note="Ylopo figures are team totals. This snapshot has no per-agent numbers." /> : null}
+        <YlopoEngagement data={data.client_engagement} />
         <Costs data={data} />
         <Trends rows={history} policy={data.history_policy} reconciliation={data.invoice_reconciliation} />
         <Daily days={days} />

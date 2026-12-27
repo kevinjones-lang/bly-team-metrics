@@ -53,3 +53,17 @@
 .ylopo table.yp-table td:first-child { background: #fff; box-shadow: inset -1px 0 0 #E6E2D8; }
 .ylopo table.yp-table th:first-child { z-index: 2; background: #F3F1EB; }
 .ylopo table.yp-table tr:hover td:first-child { background: #FAF8F3; }
+
+.yp-seg { margin-top: 12px; }
+.yp-notes { display: grid; gap: 8px; margin-top: 16px; }
+.yp-pace { margin-top: 16px; background: #fff; border: 1px solid #D6D0C2; border-radius: 6px; padding: 14px 16px; }
+.yp-pace-row { display: grid; grid-template-columns: minmax(120px, 180px) 1fr auto; gap: 10px; align-items: center; margin-top: 8px; }
+.yp-pace-lab { font-size: 13px; color: #1A1A1A; }
+.yp-pace-track { height: 10px; background: #F3F1EB; border-radius: 99px; overflow: hidden; }
+.yp-pace-fill { height: 100%; background: #00519B; border-radius: 99px; }
+.yp-pace-val { font-size: 13px; font-variant-numeric: tabular-nums; color: #12151C; min-width: 72px; text-align: right; }
+.ylopo table.yp-engage-table { min-width: 860px; }
+@media (max-width: 640px) {
+  .yp-pace-row { grid-template-columns: 1fr; gap: 4px; }
+  .yp-pace-val { text-align: left; }
+}
