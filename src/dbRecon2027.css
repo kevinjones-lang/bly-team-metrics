@@ -858,6 +858,69 @@
   .rocker button { flex: 1 1 calc(50% - 8px); }
 }
 
+.county-staff h2,
+.county-agent-card h2 { margin-bottom: 8px; }
+.county-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 8px;
+}
+.county-head h2 { margin: 0; }
+.county-badge,
+.county-cost {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.county-badge {
+  color: #12151C;
+  background: var(--ck-teal);
+}
+.county-cost {
+  color: var(--ck-gold);
+  border: 1px solid var(--ck-brass);
+  background: var(--ck-well);
+}
+.county-lead {
+  margin: 0 0 12px;
+  color: var(--ck-label);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.county-kpis { margin-bottom: 14px; }
+@media (min-width: 800px) {
+  .county-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.county-kpi b { font-size: 22px; }
+.county-compare { margin: 4px 0 14px; }
+.county-compare .ck-placard { margin-bottom: 8px; }
+.county-break-notes {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--ck-label);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.county-break-notes b { color: var(--ck-ink); font-weight: 600; }
+.county-filterbar { margin-top: 4px; }
+.county-agent-meta { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.county-agent-card .recon-note { margin: 0; }
+.recon-cockpit .county-staff td.recon-note,
+.recon-cockpit .county-staff th:nth-child(12),
+.recon-cockpit .county-staff td:nth-child(12) {
+  white-space: normal;
+  min-width: 180px;
+  max-width: 280px;
+}
+
 .recon-status { padding: 24px 12px; text-align: center; color: var(--ck-label); }
 .recon-error { color: var(--ck-coral); }
 .recon-fallback { color: var(--ck-gold); font-size: 11px; }

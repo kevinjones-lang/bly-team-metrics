@@ -50,8 +50,17 @@ import {
   uniqueAgents,
   waterfallTone,
   asPlanStatus,
+  countyPullForAgent,
+  countyPullNum,
+  countyPullsForScope,
+  matchesCountyStatusFilter,
+  sanitizeCountyNotes,
+  sumCountyPulls,
   type AgentRow,
   type BreakdownRow,
+  type CountyPullRow,
+  type CountyPullStatusFilter,
+  type CountyPullTotals,
   type DefinitionRow,
   type DeltaMode,
   type FullDbMetric,
@@ -213,6 +222,324 @@ function FullDbProgress(props: { metrics: FullDbMetric[]; showDelta: boolean; vs
   );
 }
 
+const COUNTY_STATUS_FILTERS: { id: CountyPullStatusFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "complete", label: "Complete" },
+  { id: "awaiting", label: "Awaiting Approval" },
+  { id: "skipped", label: "Skipped" },
+  { id: "zero", label: "Zero Eligible" },
+];
+
+const COUNTY_TABLE_COLS: { id: keyof CountyPullRow | "agent_name"; label: string; numeric?: boolean }[] = [
+  { id: "agent_name", label: "Agent" },
+  { id: "status", label: "Status" },
+  { id: "eligible_good_email", label: "Eligible", numeric: true },
+  { id: "searched", label: "Searched", numeric: true },
+  { id: "high_confidence", label: "High-Confidence", numeric: true },
+  { id: "loaded_in_fub", label: "Loaded in FUB", numeric: true },
+  { id: "awaiting_approval", label: "Awaiting Approval", numeric: true },
+  { id: "ambiguous", label: "Ambiguous", numeric: true },
+  { id: "unsearchable", label: "Unsearchable", numeric: true },
+  { id: "no_match", label: "No-Match", numeric: true },
+  { id: "load_batch", label: "Batch" },
+  { id: "notes", label: "Notes" },
+];
+
+function countyCell(row: CountyPullRow, id: (typeof COUNTY_TABLE_COLS)[number]["id"]): string {
+  switch (id) {
+    case "agent_name":
+      return row.agent_name;
+    case "status":
+      return row.status || "—";
+    case "load_batch":
+      return row.load_batch?.trim() || "—";
+    case "notes":
+      return sanitizeCountyNotes(row.notes) ?? "—";
+    case "eligible_good_email":
+    case "searched":
+    case "high_confidence":
+    case "loaded_in_fub":
+    case "awaiting_approval":
+    case "ambiguous":
+    case "unsearchable":
+    case "no_match":
+      return fmtCount(countyPullNum(row[id]));
+    case "fub_user_id":
+    case "agent_id":
+    case "scope":
+    case "queue_rank":
+    case "as_of":
+    case "updated_at":
+      return "—";
+    default: {
+      const _n: never = id;
+      return _n;
+    }
+  }
+}
+
+function compareCountyRows(a: CountyPullRow, b: CountyPullRow, key: string, dir: 1 | -1): number {
+  const col = COUNTY_TABLE_COLS.find((c) => c.id === key);
+  if (col?.numeric) {
+    const av = countyPullNum(a[key as keyof CountyPullRow]);
+    const bv = countyPullNum(b[key as keyof CountyPullRow]);
+    return (av - bv) * dir;
+  }
+  const as = countyCell(a, (col?.id ?? "agent_name"));
+  const bs = countyCell(b, (col?.id ?? "agent_name"));
+  return as.localeCompare(bs) * dir;
+}
+
+function CountyKpi(props: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="spot county-kpi">
+      <span className="ck-placard">{props.label}</span>
+      <b className="ck-num">{props.value}</b>
+      {props.hint ? <span className="ck-placard">{props.hint}</span> : null}
+    </div>
+  );
+}
+
+function CountyAgentCard(props: { row: CountyPullRow; title?: string }) {
+  const notes = sanitizeCountyNotes(props.row.notes);
+  return (
+    <div className="recon-panel county-agent-card" aria-label="County Address Pulls (Dec 2026)">
+      <h2>{props.title ?? "County Address Pulls (Dec 2026)"}</h2>
+      <p className="county-lead">
+        {props.row.agent_name} · {props.row.status || "Status unavailable"}
+        {props.row.as_of ? ` · As of ${props.row.as_of}` : ""}
+      </p>
+      <div className="spotlight county-kpis">
+        <CountyKpi label="Eligible" value={fmtCount(countyPullNum(props.row.eligible_good_email))} />
+        <CountyKpi label="Searched" value={fmtCount(countyPullNum(props.row.searched))} />
+        <CountyKpi label="High-Confidence" value={fmtCount(countyPullNum(props.row.high_confidence))} />
+        <CountyKpi label="Loaded in FUB" value={fmtCount(countyPullNum(props.row.loaded_in_fub))} />
+        <CountyKpi label="Awaiting Approval" value={fmtCount(countyPullNum(props.row.awaiting_approval))} />
+        <CountyKpi label="Ambiguous" value={fmtCount(countyPullNum(props.row.ambiguous))} />
+        <CountyKpi label="Unsearchable" value={fmtCount(countyPullNum(props.row.unsearchable))} />
+        <CountyKpi label="No-Match" value={fmtCount(countyPullNum(props.row.no_match))} />
+      </div>
+      <div className="county-agent-meta">
+        <span className="ck-placard">Batch {props.row.load_batch?.trim() || "—"}</span>
+        {notes ? <p className="recon-note">{notes}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function CountyCompareTable(props: { team: CountyPullTotals; pilot: CountyPullTotals; combined: CountyPullTotals; notes: BreakdownRow[] }) {
+  const rows: { label: string; team: number; pilot: number; combined: number }[] = [
+    { label: "Agents", team: props.team.agents, pilot: props.pilot.agents, combined: props.combined.agents },
+    { label: "Eligible", team: props.team.eligible, pilot: props.pilot.eligible, combined: props.combined.eligible },
+    { label: "Searched", team: props.team.searched, pilot: props.pilot.searched, combined: props.combined.searched },
+    { label: "High-Confidence", team: props.team.high_confidence, pilot: props.pilot.high_confidence, combined: props.combined.high_confidence },
+    { label: "Loaded in FUB", team: props.team.loaded_in_fub, pilot: props.pilot.loaded_in_fub, combined: props.combined.loaded_in_fub },
+    { label: "Awaiting Approval", team: props.team.awaiting_approval, pilot: props.pilot.awaiting_approval, combined: props.combined.awaiting_approval },
+    { label: "Ambiguous", team: props.team.ambiguous, pilot: props.pilot.ambiguous, combined: props.combined.ambiguous },
+    { label: "Unsearchable", team: props.team.unsearchable, pilot: props.pilot.unsearchable, combined: props.combined.unsearchable },
+    { label: "No-Match", team: props.team.no_match, pilot: props.pilot.no_match, combined: props.combined.no_match },
+  ];
+  return (
+    <div className="county-compare">
+      <div className="ck-placard">Team 53-agent sweep vs Kevin Jones pilot vs Combined</div>
+      <div className="recon-tablewrap recon-refwrap">
+        <table className="recon-reftable county-compare-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th className="num">Team (53 active agents)</th>
+              <th className="num">Kevin Jones pilot</th>
+              <th className="num">Combined</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td>{r.label}</td>
+                <td className="num">{fmtCount(r.team)}</td>
+                <td className="num">{fmtCount(r.pilot)}</td>
+                <td className="num">{fmtCount(r.combined)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {props.notes.length ? (
+        <ul className="county-break-notes">
+          {props.notes.map((row) => (
+            <li key={row.id}>
+              <b>{row.label}</b>
+              {row.value != null ? ` · ${fmtCount(asNum(row.value))}` : ""}
+              {sanitizeCountyNotes(row.notes) ? ` — ${sanitizeCountyNotes(row.notes)}` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function CountyStaffSection(props: {
+  rows: CountyPullRow[];
+  breakdown: BreakdownRow[];
+  unavailable: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<CountyPullStatusFilter>("all");
+  const [sortKey, setSortKey] = useState("queue_rank");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  const teamRows = countyPullsForScope(props.rows, "team");
+  const pilotRows = countyPullsForScope(props.rows, "kevin_pilot");
+  const team = sumCountyPulls(teamRows);
+  const pilot = sumCountyPulls(pilotRows);
+  const combined = sumCountyPulls(props.rows);
+  const countyNotes = props.breakdown
+    .filter((b) => b.section === "county_address_pulls_dec2026")
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const needle = query.trim().toLowerCase();
+  const filtered = props.rows.filter((row) => {
+    if (!matchesCountyStatusFilter(row, status)) return false;
+    if (!needle) return true;
+    const notes = sanitizeCountyNotes(row.notes) ?? "";
+    return row.agent_name.toLowerCase().includes(needle)
+      || row.status.toLowerCase().includes(needle)
+      || (row.load_batch ?? "").toLowerCase().includes(needle)
+      || notes.toLowerCase().includes(needle);
+  });
+  const sorted = [...filtered].sort((a, b) => {
+    if (sortKey === "queue_rank") {
+      const aq = a.queue_rank ?? Number.POSITIVE_INFINITY;
+      const bq = b.queue_rank ?? Number.POSITIVE_INFINITY;
+      if (aq !== bq) return (aq - bq) * (sortDir === "asc" ? 1 : -1);
+      return a.agent_name.localeCompare(b.agent_name);
+    }
+    return compareCountyRows(a, b, sortKey, sortDir === "asc" ? 1 : -1);
+  });
+
+  const toggleSort = (key: string) => {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "agent_name" || key === "status" || key === "load_batch" || key === "notes" || key === "queue_rank" ? "asc" : "desc");
+    }
+  };
+
+  if (props.unavailable && !props.rows.length && !countyNotes.length) {
+    return (
+      <div className="recon-panel" aria-label="County Address Pulls (Dec 2026)">
+        <h2>County Address Pulls (Dec 2026)</h2>
+        <p className="recon-note">County address pull totals are not available yet. The rest of this page is unchanged.</p>
+      </div>
+    );
+  }
+  if (!props.rows.length && !countyNotes.length) return null;
+
+  return (
+    <div className="recon-panel county-staff" aria-label="County Address Pulls (Dec 2026)">
+      <div className="county-head">
+        <h2>County Address Pulls (Dec 2026)</h2>
+        <span className="county-badge">8 counties</span>
+        <span className="county-cost">$0 cost</span>
+      </div>
+      <p className="county-lead">
+        Public 8-county TX appraisal/GIS pull for contacts with no street address and a strict good email.
+        Harris, Montgomery, Fort Bend, Brazoria, Galveston, Chambers, Liberty, Waller.
+      </p>
+      {props.rows.length ? (
+        <div className="spotlight county-kpis">
+          <CountyKpi label="Combined Loaded in FUB" value={fmtCount(combined.loaded_in_fub)} />
+          <CountyKpi label="Awaiting Approval" value={fmtCount(combined.awaiting_approval)} />
+          <CountyKpi label="Team High-Confidence" value={fmtCount(team.high_confidence)} />
+          <CountyKpi label="Team Searched" value={fmtCount(team.searched)} />
+          <CountyKpi label="Team Eligible" value={fmtCount(team.eligible)} hint={`${fmtCount(team.agents)} active agents`} />
+          <CountyKpi label="Ambiguous" value={fmtCount(team.ambiguous)} hint="Team" />
+          <CountyKpi label="Unsearchable" value={fmtCount(team.unsearchable)} hint="Team" />
+          <CountyKpi label="No-Match" value={fmtCount(team.no_match)} hint="Team" />
+        </div>
+      ) : null}
+      {(props.rows.length || countyNotes.length) ? (
+        <CountyCompareTable team={team} pilot={pilot} combined={combined} notes={countyNotes} />
+      ) : null}
+      {props.rows.length ? (
+        <>
+          <div className="recon-filterbar county-filterbar">
+            <div className="recon-filter-row">
+              <input
+                className="recon-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search agents, status, batch, or notes"
+                aria-label="Search county address pulls"
+              />
+              <div className="recon-chiprow" role="group" aria-label="Filter by pull status">
+                {COUNTY_STATUS_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={"recon-chip" + (status === f.id ? " on" : "")}
+                    onClick={() => setStatus(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="recon-summarystrip">
+              <span className="ck-num">Showing {sorted.length} of {props.rows.length}</span>
+              <span className="ck-placard">{status === "all" ? "All statuses" : COUNTY_STATUS_FILTERS.find((f) => f.id === status)?.label}</span>
+            </div>
+          </div>
+          <div className="recon-tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  {COUNTY_TABLE_COLS.map((col) => (
+                    <th
+                      key={col.id}
+                      className={col.numeric ? "num" : ""}
+                      onClick={() => toggleSort(col.id)}
+                    >
+                      {col.label}{sortKey === col.id ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((row) => (
+                  <tr key={row.fub_user_id}>
+                    {COUNTY_TABLE_COLS.map((col) => (
+                      <td key={col.id} className={(col.numeric ? "num" : "") + (col.id === "notes" ? " recon-note" : "")}>
+                        {countyCell(row, col.id)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="recon-cards">
+            {sorted.map((row) => (
+              <article key={row.fub_user_id} className="recon-card">
+                <h3>{row.agent_name}</h3>
+                <dl>
+                  {COUNTY_TABLE_COLS.filter((c) => c.id !== "agent_name").map((col) => (
+                    <div key={col.id} className="recon-card-pair">
+                      <dt>{col.label}</dt>
+                      <dd className="ck-num">{countyCell(row, col.id)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function StageTrack(props: { tier: TierId | null }) {
   return (
     <div className="waypoint-track">
@@ -243,6 +570,8 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [breakdown, setBreakdown] = useState<BreakdownRow[]>(fixture?.breakdown ?? []);
   const [definitions, setDefinitions] = useState<DefinitionRow[]>(fixture?.definitions ?? []);
   const [plan, setPlan] = useState<PlanRow[]>(fixture?.plan ?? []);
+  const [countyPulls, setCountyPulls] = useState<CountyPullRow[]>(fixture?.countyPulls ?? []);
+  const [countyUnavailable, setCountyUnavailable] = useState(false);
 
   const [mode, setMode] = useState<ReconMode>("TEAM");
   const [snapshot, setSnapshot] = useState<SnapshotKey>("current");
@@ -291,6 +620,8 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setBreakdown(fixture.isStaff ? fixture.breakdown : []);
       setDefinitions(fixture.isStaff ? (fixture.definitions ?? []) : []);
       setPlan(fixture.plan ?? []);
+      setCountyPulls(fixture.countyPulls ?? []);
+      setCountyUnavailable(false);
       setLoad("ready");
       return;
     }
@@ -310,7 +641,11 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       const teamQ = supabase.from("db_recon_2027_team").select("*").order("sort_order");
       const agentQ = supabase.from("db_recon_2027_agents").select("*");
       const planQ = supabase.from("db_recon_2027_plan").select("*").order("sort_order", { ascending: true });
-      const [teamRes, agentRes, planRes] = await Promise.all([teamQ, agentQ, planQ]);
+      const countyQ = supabase
+        .from("db_recon_2027_county_pulls")
+        .select("fub_user_id, agent_id, agent_name, scope, queue_rank, status, eligible_good_email, searched, high_confidence, ambiguous, unsearchable, no_match, loaded_in_fub, awaiting_approval, load_batch, notes, as_of, updated_at")
+        .order("queue_rank", { ascending: true, nullsFirst: false });
+      const [teamRes, agentRes, planRes, countyRes] = await Promise.all([teamQ, agentQ, planQ, countyQ]);
       if (cancel) return;
       if (teamRes.error || agentRes.error || planRes.error) {
         setError(teamRes.error?.message || agentRes.error?.message || planRes.error?.message || "Could not load reconciliation telemetry.");
@@ -320,6 +655,13 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       setTeam((teamRes.data ?? []) as TeamRow[]);
       setAgents((agentRes.data ?? []) as AgentRow[]);
       setPlan((planRes.data ?? []) as PlanRow[]);
+      if (countyRes.error) {
+        setCountyPulls([]);
+        setCountyUnavailable(true);
+      } else {
+        setCountyPulls((countyRes.data ?? []) as CountyPullRow[]);
+        setCountyUnavailable(false);
+      }
       if (staff) {
         const [pondRes, spendRes, breakRes, defRes] = await Promise.all([
           supabase.from("db_recon_2027_ponds").select("*"),
@@ -360,6 +702,9 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const live = activeSnap === "current";
 
   const selectedAgent = roster.find((a) => a.fub_user_id === agentId) ?? roster[0] ?? null;
+  const selectedCountyPull = selectedAgent
+    ? countyPullForAgent(countyPulls, selectedAgent.fub_user_id)
+    : (!isStaff ? countyPulls[0] ?? null : null);
   const filteredRoster = roster.filter((a) => agentDisplayName(a).toLowerCase().includes(agentQuery.trim().toLowerCase()) || a.sheet_name.toLowerCase().includes(agentQuery.trim().toLowerCase()));
   const tunerRoster = selectedAgent && !filteredRoster.some((a) => a.fub_user_id === selectedAgent.fub_user_id) ? [selectedAgent, ...filteredRoster] : filteredRoster;
 
@@ -956,6 +1301,17 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
           </>
         ) : null}
 
+        {isStaff && mode === "AGENT" && selectedCountyPull ? (
+          <CountyAgentCard
+            row={selectedCountyPull}
+            title={`${selectedAgent ? agentDisplayName(selectedAgent) : selectedCountyPull.agent_name} · County Address Pulls (Dec 2026)`}
+          />
+        ) : null}
+
+        {!isStaff && selectedCountyPull ? (
+          <CountyAgentCard row={selectedCountyPull} title="Your County Address Pulls (Dec 2026)" />
+        ) : null}
+
         {mode === "TEAM" && isStaff ? (
           <>
             <div className="recon-panel">
@@ -1310,6 +1666,10 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
               ) : null}
             </div>
           </>
+        ) : null}
+
+        {isStaff && mode === "TEAM" ? (
+          <CountyStaffSection rows={countyPulls} breakdown={breakdown} unavailable={countyUnavailable} />
         ) : null}
       </section>
     </div>
