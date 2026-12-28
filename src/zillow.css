@@ -126,3 +126,40 @@
 .zillow table.zl-progress td.zl-muted { white-space: normal; color: #6B6B6B; }
 .zillow table.zl-table tr.zl-month-on td, .zillow table.zl-table th.zl-month-on { background: #EAF2FA; }
 .zillow .zl-myscore .ghost.dark { min-height: 40px; }
+
+/* Leaderboard criteria legend + inline coaching breakdown */
+.zl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.zl-legend { margin: 12px 0 4px; background: #fff; border: 1px solid #D6D0C2; border-radius: 6px; }
+.zl-legend-toggle { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; cursor: pointer; font: inherit; font-weight: 600; color: #12151C; }
+.zl-legend-toggle:focus-visible { outline: 2px solid #00519B; outline-offset: -2px; }
+.zl-caret-mark { color: #00519B; width: 1em; }
+.zl-legend-body { padding: 0 12px 12px; display: grid; gap: 8px; }
+.zl-legend-body p { margin: 0; font-size: 13px; line-height: 1.45; color: #1A1A1A; }
+.zl-legend-body code { font-size: 12px; }
+.zillow table.zl-table th.zl-coach-h, .zillow table.zl-table td.zl-coach-toggle { width: 44px; min-width: 44px; padding: 2px 4px; text-align: center; }
+.zillow .zl-caret { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; cursor: pointer; font-size: 16px; color: #00519B; border-radius: 4px; }
+.zillow .zl-caret:focus-visible { outline: 2px solid #00519B; outline-offset: 1px; }
+.zillow table.zl-table tr.zl-coach-row { scroll-margin-top: 168px; }
+.zillow table.zl-table tr.zl-coach-row td { white-space: normal; background: #FAF8F3; padding: 0; border-bottom: 1px solid #D6D0C2; }
+.zillow table.zl-table tr.zl-coach-row:hover td { background: #FAF8F3; }
+.zl-coach { position: sticky; left: 0; width: min(920px, calc(100vw - 48px)); max-width: 100%; box-sizing: border-box; padding: 12px 14px 16px; }
+@media (min-width: 900px) { .zl-coach { width: min(920px, calc(100vw - 280px)); } }
+.zl-coach-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.zl-coach-head b { font-size: 18px; }
+.zl-coach-sec { margin-top: 10px; }
+.zl-coach-sec h4 { margin: 0 0 6px; font-size: 14px; color: #12151C; }
+.zl-coach-sec ul { margin: 0; padding-left: 18px; }
+.zl-coach-sec li { font-size: 13px; line-height: 1.45; margin: 0 0 6px; color: #1A1A1A; }
+.zl-coach-fast { margin: 0 0 8px; padding: 8px 10px; background: #FBF0D6; border-left: 3px solid #C48A1A; border-radius: 3px; font-size: 13px; line-height: 1.4; font-weight: 600; color: #8A5A00; }
+.zl-coach-sub { margin: 10px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6B6B6B; }
+.zl-coach-marks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 720px) { .zl-coach-marks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.zl-coach-mark { background: #fff; border: 1px solid #E6E2D8; border-radius: 4px; padding: 8px 10px; min-width: 0; }
+.zl-coach-mark .k { font-size: 11px; color: #6B6B6B; text-transform: uppercase; letter-spacing: .03em; }
+.zl-coach-mark .v { font-size: 18px; color: #12151C; margin-top: 2px; }
+.zl-coach-mark .n { font-size: 12px; color: #6B6B6B; margin-top: 2px; line-height: 1.35; }
+.zl-coach-mark.weak { background: #F8E4E4; border-color: #E4C4C4; box-shadow: inset 3px 0 0 #B33A3A; }
+.zl-coach-mark.weak .k { color: #8A1F1F; }
+.zl-coach-funnel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.zl-coach-funnel span { background: #fff; border: 1px solid #E6E2D8; border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #1A1A1A; }
+.zl-coach-funnel span.weak { background: #F8E4E4; border-color: #E4C4C4; color: #8A1F1F; }
