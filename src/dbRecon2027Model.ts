@@ -208,13 +208,17 @@ export const SNAPSHOTS: { key: SnapshotKey; label: string; short: string; angle:
 export const AGENT_SNAPSHOTS: SnapshotKey[] = ["dec23", "current"];
 
 /**
- * Locked Stretch 2027 coverage targets as a share of `total_contacts`.
- * Counts are always `Math.round(totalContacts * targetPct)` so TEAM and AGENT
- * views stay accurate on every future snapshot.
+ * Locked Stretch 2027 coverage targets.
+ * Good Email, Full Address, and Seller Alert targets are a share of `total_contacts`.
+ * Ylopo Link is 80% of the Good Email target (`0.8 * goodEmailTarget`).
+ * Counts use `Math.round(...)` so TEAM and AGENT views stay accurate on every future snapshot.
  */
+export const DB_RECON_2027_YLOPO_OF_GOOD_EMAIL = 0.80;
+const DB_RECON_2027_GOOD_EMAIL_SHARE = 0.60;
+
 export const DB_RECON_2027_TARGETS = {
-  ylopo_link: 0.85,
-  good_email: 0.60,
+  ylopo_link: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_YLOPO_OF_GOOD_EMAIL,
+  good_email: DB_RECON_2027_GOOD_EMAIL_SHARE,
   full_address: 0.80,
   seller_report_fub: 0.40,
   effective_seller_alert: 0.40,
@@ -283,6 +287,26 @@ export function stretchTargetCount(totalContacts: number | null, targetPct: numb
   return Math.round(totalContacts * targetPct);
 }
 
+/** Stretch target count for one metric. Ylopo Link is 80% of the rounded Good Email target. */
+export function stretchTargetCountFor(id: DbRecon2027TargetId, totalContacts: number | null): number | null {
+  switch (id) {
+    case "ylopo_link": {
+      const goodEmailTarget = stretchTargetCount(totalContacts, DB_RECON_2027_TARGETS.good_email);
+      if (goodEmailTarget == null) return null;
+      return Math.round(goodEmailTarget * DB_RECON_2027_YLOPO_OF_GOOD_EMAIL);
+    }
+    case "good_email":
+    case "full_address":
+    case "seller_report_fub":
+    case "effective_seller_alert":
+      return stretchTargetCount(totalContacts, DB_RECON_2027_TARGETS[id]);
+    default: {
+      const _n: never = id;
+      return _n;
+    }
+  }
+}
+
 /** Percent of the Stretch target. Target 0 or missing → null (never NaN / Infinity). */
 export function pctOfTarget(actual: number | null, targetCount: number | null): number | null {
   if (actual == null || targetCount == null || targetCount === 0) return null;
@@ -308,6 +332,23 @@ export function targetMet(actual: number | null, targetCount: number | null): bo
 export function fmtTargetPct(targetPct: number): string {
   if (!Number.isFinite(targetPct)) return "—";
   return `${Math.round(targetPct * 100)}%`;
+}
+
+/** Parenthetical shown next to a Stretch target count on Full Database progress. */
+export function stretchTargetCaption(id: DbRecon2027TargetId): string {
+  switch (id) {
+    case "ylopo_link":
+      return `${fmtTargetPct(DB_RECON_2027_YLOPO_OF_GOOD_EMAIL)} of Good Email target · ${fmtTargetPct(DB_RECON_2027_TARGETS.ylopo_link)} of DB`;
+    case "good_email":
+    case "full_address":
+    case "seller_report_fub":
+    case "effective_seller_alert":
+      return fmtTargetPct(DB_RECON_2027_TARGETS[id]);
+    default: {
+      const _n: never = id;
+      return _n;
+    }
+  }
 }
 
 export function deltaOf(current: number | null, baseline: number | null): number | null {
@@ -672,6 +713,7 @@ export type FullDbMetric = {
   baseline: number | null;
   targetPct: number;
   targetCount: number | null;
+  targetCaption: string;
 };
 
 export function fullDatabaseMetrics(args: {
@@ -687,7 +729,8 @@ export function fullDatabaseMetrics(args: {
 }): FullDbMetric[] {
   const target = (id: DbRecon2027TargetId) => ({
     targetPct: DB_RECON_2027_TARGETS[id],
-    targetCount: stretchTargetCount(args.total, DB_RECON_2027_TARGETS[id]),
+    targetCount: stretchTargetCountFor(id, args.total),
+    targetCaption: stretchTargetCaption(id),
   });
   return [
     { id: "ylopo_link", label: "Has Ylopo Link", value: args.ylopo, total: args.total, baseline: args.baseYlopo, ...target("ylopo_link") },

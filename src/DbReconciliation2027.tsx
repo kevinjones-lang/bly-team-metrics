@@ -23,7 +23,6 @@ import {
   fmtDelta,
   fmtMoney,
   fmtPct,
-  fmtTargetPct,
   fullDatabaseMetrics,
   gaugeArc,
   gaugePoint,
@@ -197,12 +196,12 @@ function FullDbProgress(props: { metrics: FullDbMetric[]; showDelta: boolean; vs
                 {m.label}
                 {met ? <span className="recon-target-met">Target Met</span> : null}
               </span>
-              <span className="ck-num">{fmtCount(m.value)} / {fmtCount(m.targetCount)} target ({fmtTargetPct(m.targetPct)})</span>
+              <span className="ck-num">{fmtCount(m.value)} / {fmtCount(m.targetCount)} target ({m.targetCaption})</span>
             </div>
             <div
               className="track"
               role="progressbar"
-              aria-label={`${m.label} Stretch 2027 target`}
+              aria-label={`${m.label} Stretch 2027 target (${m.targetCaption})`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(fill)}
