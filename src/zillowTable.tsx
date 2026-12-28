@@ -1,7 +1,7 @@
 // Shared per-agent table for the Zillow page: click-to-sort headers and a pinned Total row.
 // Totals never invent numbers: counts are column sums (checked against Tableau's grand total),
 // rates use Tableau's grand total, or an explicit numerator/denominator ratio, otherwise blank.
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 export type ColKind = "text" | "count" | "rate" | "rating";
 
@@ -151,8 +151,16 @@ export function TotalsCheck({ cols, totals }: { cols: Col[]; totals: Record<stri
   );
 }
 
+export type RowExpand = {
+  isOpen: (row: any) => boolean;
+  onToggle: (row: any) => void;
+  render: (row: any) => ReactNode;
+  /** Stable id for the expanded panel, used by aria-controls. */
+  panelId: (row: any) => string;
+};
+
 export function SortableAgentTable({
-  cols, rows, grandTotal, rowKey = "agent", rowStyle, totalLabel = "Total", pinned, totals: totalsIn, className, onRowClick,
+  cols, rows, grandTotal, rowKey = "agent", rowStyle, totalLabel = "Total", pinned, totals: totalsIn, className, onRowClick, expand,
 }: {
   cols: Col[];
   rows: any[];
@@ -166,14 +174,18 @@ export function SortableAgentTable({
   /** Extra class on the table (e.g. zl-monthly). */
   className?: string;
   onRowClick?: (row: any) => void;
+  /** Optional caret column. The caret toggles the detail row; row click still goes to onRowClick. */
+  expand?: RowExpand;
 }) {
   const { sorted, sort, toggle } = useSort(rows, cols);
   const totals = useMemo(() => totalsIn ?? computeTotals(cols, rows, grandTotal), [totalsIn, cols, rows, grandTotal]);
+  const colCount = cols.length + (expand ? 1 : 0);
   return (
     <div className="tablewrap">
       <table className={`zl-table zl-sortable${className ? ` ${className}` : ""}`}>
         <thead>
           <tr>
+            {expand ? <th className="zl-coach-h"><span className="zl-sr">Coaching breakdown</span></th> : null}
             {cols.map((c) => {
               const on = sort?.key === c.key;
               const dirLabel = c.kind === "text" ? (on && sort!.dir === "desc" ? "Z–A" : "A–Z") : (on && sort!.dir === "asc" ? "low–high" : "high–low");
@@ -191,10 +203,12 @@ export function SortableAgentTable({
         <tbody>
           {pinned ? pinned.map((p, i) => (
             <tr key={`pin-${i}`} className="zl-total">
+              {expand ? <td /> : null}
               {cols.map((c) => <td key={c.key} className={isNum(c.kind) ? "r" : undefined} style={c.style}>{c.render ? c.render(p) : defaultCell(c, p)}</td>)}
             </tr>
           )) : (
             <tr className="zl-total">
+              {expand ? <td /> : null}
               {cols.map((c, i) => {
                 if (i === 0) return <td key={c.key}>{totalLabel}</td>;
                 const t = totals[c.key];
@@ -207,16 +221,41 @@ export function SortableAgentTable({
               })}
             </tr>
           )}
-          {sorted.map((r, i) => (
-            <tr
-              key={r[rowKey] ?? i}
-              style={rowStyle?.(r)}
-              className={onRowClick ? "zl-rowclick" : undefined}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
-            >
-              {cols.map((c) => <td key={c.key} className={isNum(c.kind) ? "r" : undefined} style={c.style}>{c.render ? c.render(r) : defaultCell(c, r)}</td>)}
-            </tr>
-          ))}
+          {sorted.map((r, i) => {
+            const open = !!expand?.isOpen(r);
+            const panelId = expand ? expand.panelId(r) : undefined;
+            const name = String(r?.agent || r?.[rowKey] || "agent");
+            return (
+              <Fragment key={r[rowKey] ?? i}>
+                <tr
+                  style={rowStyle?.(r)}
+                  className={onRowClick ? "zl-rowclick" : undefined}
+                  onClick={onRowClick ? () => onRowClick(r) : undefined}
+                >
+                  {expand ? (
+                    <td className="zl-coach-toggle">
+                      <button
+                        type="button"
+                        className="zl-caret"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        aria-label={`${open ? "Hide" : "Show"} coaching breakdown for ${name}`}
+                        onClick={(e) => { e.stopPropagation(); expand.onToggle(r); }}
+                      >
+                        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+                      </button>
+                    </td>
+                  ) : null}
+                  {cols.map((c) => <td key={c.key} className={isNum(c.kind) ? "r" : undefined} style={c.style}>{c.render ? c.render(r) : defaultCell(c, r)}</td>)}
+                </tr>
+                {expand && open ? (
+                  <tr className="zl-coach-row">
+                    <td colSpan={colCount}>{expand.render(r)}</td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

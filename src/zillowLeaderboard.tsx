@@ -4,6 +4,7 @@ import { sameAgent, AgentSelect } from "./agent";
 import { AgentPin } from "./agentPin";
 import { SortableAgentTable, type Col } from "./zillowTable";
 import { shortDate } from "./zillowPeriods";
+import { CoachingBreakdown, CriteriaLegend, coachPanelId } from "./zillowCoach";
 
 const ok = (v: any) => typeof v === "number" && isFinite(v);
 const num = (v: any) => (ok(v) ? Math.round(v).toLocaleString("en-US") : "—");
@@ -123,6 +124,7 @@ export function LeaderboardTab({
   const [q, setQ] = useState("");
   const [tier, setTier] = useState<"all" | "High" | "Fair" | "Low">("all");
   const [picked, setPicked] = useState<string | null>(focus);
+  const [openCoach, setOpenCoach] = useState<Record<string, boolean>>({});
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return ranked.filter((r) => {
@@ -168,6 +170,7 @@ export function LeaderboardTab({
         {counts.unrated ? <span className="zl-tier-pill empty">{counts.unrated} Unrated</span> : null}
         <span className="zl-tier-sum">{counts.high} High · {counts.fair} Fair · {counts.low} Low</span>
       </div>
+      <CriteriaLegend />
       <div className="zl-leader-filters">
         <label className="agentsel" style={{ maxWidth: 280 }}>
           <span>Search</span>
@@ -204,13 +207,19 @@ export function LeaderboardTab({
           </div>
         </div>
       ) : null}
-      <p className="zl-cap">Click a row to inspect that agent. Rank stays the team rank even after search, filter, or column sort.</p>
+      <p className="zl-cap">Click a row to inspect that agent. Use the ▸ caret to open that agent's coaching breakdown. Rank stays the team rank even after search, filter, or column sort.</p>
       <SortableAgentTable
         cols={LEADER_COLS}
         rows={filtered}
         pinned={[]}
         onRowClick={(r) => setPicked(r.agent)}
         rowStyle={(r) => ((picked && sameAgent(r.agent, picked)) || (focus && sameAgent(r.agent, focus)) ? { background: "#EAF2FA" } : undefined)}
+        expand={{
+          isOpen: (r) => !!openCoach[r.agent],
+          onToggle: (r) => setOpenCoach((cur) => ({ ...cur, [r.agent]: !cur[r.agent] })),
+          panelId: (r) => coachPanelId(r.agent),
+          render: (r) => <CoachingBreakdown agent={r.raw || r} />,
+        }}
       />
       {filtered.length !== ranked.length ? <p className="zl-cap">Showing {filtered.length} of {ranked.length} agents.</p> : null}
     </section>
