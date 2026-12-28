@@ -147,6 +147,43 @@ export type PlanRow = {
   updated_at?: string;
 };
 
+export type CountyPullScope = "team" | "kevin_pilot";
+
+export type CountyPullRow = {
+  fub_user_id: number;
+  agent_id: string | null;
+  agent_name: string;
+  scope: CountyPullScope | string;
+  queue_rank: number | null;
+  status: string;
+  eligible_good_email: number;
+  searched: number;
+  high_confidence: number;
+  ambiguous: number;
+  unsearchable: number;
+  no_match: number;
+  loaded_in_fub: number;
+  awaiting_approval: number;
+  load_batch: string | null;
+  notes: string | null;
+  as_of: string;
+  updated_at: string;
+};
+
+export type CountyPullTotals = {
+  agents: number;
+  eligible: number;
+  searched: number;
+  high_confidence: number;
+  ambiguous: number;
+  unsearchable: number;
+  no_match: number;
+  loaded_in_fub: number;
+  awaiting_approval: number;
+};
+
+export type CountyPullStatusFilter = "all" | "complete" | "awaiting" | "skipped" | "zero";
+
 export type ReconFixture = {
   isStaff: boolean;
   team: TeamRow[];
@@ -156,6 +193,7 @@ export type ReconFixture = {
   breakdown: BreakdownRow[];
   definitions?: DefinitionRow[];
   plan?: PlanRow[];
+  countyPulls?: CountyPullRow[];
 };
 
 export type ResolvedNum = { value: number | null; fallback: boolean };
@@ -463,6 +501,8 @@ export function sectionLabel(section: string): string {
       return "24,438 hygiene waterfall";
     case "broad_24438_cuts":
       return "24,438 cuts";
+    case "county_address_pulls_dec2026":
+      return "County Address Pulls (Dec 2026)";
     default:
       return section.replace(/_/g, " ");
   }
@@ -527,6 +567,92 @@ export function planStatusLabel(row: PlanRow): string {
       return _n;
     }
   }
+}
+
+const COUNTY_URL_RE = /https?:\/\/[^\s)]+/gi;
+const COUNTY_SHEET_RE = /(?:docs|drive)\.google\.com\/[^\s)]+/gi;
+const COUNTY_LEAD_FUB_RE = /\bFUB\s*\d{5,}\b/gi;
+
+/** Strip sheet URLs and lead-level FUB ids from county-pull notes before render. */
+export function sanitizeCountyNotes(notes: string | null | undefined): string | null {
+  if (notes == null) return null;
+  const cleaned = notes
+    .replace(COUNTY_URL_RE, "")
+    .replace(COUNTY_SHEET_RE, "")
+    .replace(COUNTY_LEAD_FUB_RE, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.;:])/g, "$1")
+    .trim();
+  return cleaned || null;
+}
+
+export function countyPullNum(value: unknown): number {
+  return asNum(value) ?? 0;
+}
+
+export function emptyCountyTotals(): CountyPullTotals {
+  return {
+    agents: 0,
+    eligible: 0,
+    searched: 0,
+    high_confidence: 0,
+    ambiguous: 0,
+    unsearchable: 0,
+    no_match: 0,
+    loaded_in_fub: 0,
+    awaiting_approval: 0,
+  };
+}
+
+export function sumCountyPulls(rows: CountyPullRow[]): CountyPullTotals {
+  return rows.reduce<CountyPullTotals>((acc, row) => ({
+    agents: acc.agents + 1,
+    eligible: acc.eligible + countyPullNum(row.eligible_good_email),
+    searched: acc.searched + countyPullNum(row.searched),
+    high_confidence: acc.high_confidence + countyPullNum(row.high_confidence),
+    ambiguous: acc.ambiguous + countyPullNum(row.ambiguous),
+    unsearchable: acc.unsearchable + countyPullNum(row.unsearchable),
+    no_match: acc.no_match + countyPullNum(row.no_match),
+    loaded_in_fub: acc.loaded_in_fub + countyPullNum(row.loaded_in_fub),
+    awaiting_approval: acc.awaiting_approval + countyPullNum(row.awaiting_approval),
+  }), emptyCountyTotals());
+}
+
+export function countyPullsForScope(rows: CountyPullRow[], scope: CountyPullScope): CountyPullRow[] {
+  return rows.filter((row) => row.scope === scope);
+}
+
+export function countyStatusBucket(row: CountyPullRow): CountyPullStatusFilter {
+  const status = (row.status ?? "").trim().toLowerCase();
+  if (status.includes("awaiting") || countyPullNum(row.awaiting_approval) > 0) return "awaiting";
+  if (status.includes("zero eligible") || status.includes("0 eligible")) return "zero";
+  if (status.includes("skip")) return "skipped";
+  if (status.includes("complete")) return "complete";
+  return "all";
+}
+
+export function matchesCountyStatusFilter(row: CountyPullRow, filter: CountyPullStatusFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "complete":
+      return (row.status ?? "").toLowerCase().includes("complete");
+    case "awaiting":
+      return countyStatusBucket(row) === "awaiting";
+    case "skipped":
+      return (row.status ?? "").toLowerCase().includes("skip") && countyStatusBucket(row) !== "zero";
+    case "zero":
+      return countyStatusBucket(row) === "zero";
+    default: {
+      const _n: never = filter;
+      return _n;
+    }
+  }
+}
+
+export function countyPullForAgent(rows: CountyPullRow[], fubUserId: number | null | undefined): CountyPullRow | null {
+  if (fubUserId == null) return rows[0] ?? null;
+  return rows.find((row) => row.fub_user_id === fubUserId) ?? null;
 }
 
 export function planSummary(rows: PlanRow[]): { completed: number; total: number; current: PlanRow | null } {
