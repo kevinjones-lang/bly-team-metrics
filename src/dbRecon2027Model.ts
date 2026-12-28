@@ -1,6 +1,24 @@
 /** Database Reconciliation 2027 — null-safe metrics, tiers, and view models. Never coerce null to 0. */
 
-export type SnapshotKey = "dec07" | "dec18" | "dec23" | "current";
+/** Snapshot key from `db_recon_2027_team.snapshot_key` (anchors, daily `YYYY-MM-DD`, or `current`). */
+export type SnapshotKey = string;
+
+export const SNAPSHOT_DEC07 = "dec07";
+export const SNAPSHOT_DEC18 = "dec18";
+export const SNAPSHOT_DEC23 = "dec23";
+export const SNAPSHOT_CURRENT = "current";
+
+export const ANCHOR_SNAPSHOT_KEYS = [
+  SNAPSHOT_DEC07,
+  SNAPSHOT_DEC18,
+  SNAPSHOT_DEC23,
+  SNAPSHOT_CURRENT,
+] as const;
+export type AnchorSnapshotKey = (typeof ANCHOR_SNAPSHOT_KEYS)[number];
+
+const ISO_DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
 export type ReconMode = "TEAM" | "AGENT";
 export type ScopeMode = "tx" | "all";
 export type DeltaMode = "abs" | "delta";
@@ -198,30 +216,25 @@ export type ReconFixture = {
 
 export type ResolvedNum = { value: number | null; fallback: boolean };
 
-export const SNAPSHOTS: { key: SnapshotKey; label: string; short: string; angle: number }[] = [
-  { key: "dec07", label: "Dec 7 Baseline", short: "DEC 7", angle: -135 },
-  { key: "dec18", label: "Dec 18 Reference", short: "DEC 18", angle: -45 },
-  { key: "dec23", label: "Dec 23 Actuals", short: "DEC 23", angle: 45 },
-  { key: "current", label: "Current / Live", short: "LIVE", angle: 135 },
-];
-
-export const AGENT_SNAPSHOTS: SnapshotKey[] = ["dec23", "current"];
-
 /**
  * Locked Stretch 2027 coverage targets.
- * Good Email, Full Address, and Seller Alert targets are a share of `total_contacts`.
- * Ylopo Link is 80% of the Good Email target (`0.8 * goodEmailTarget`).
+ * Good Email is 80% of total contacts.
+ * Full Address and Ylopo Link are 80% of the Good Email target (64% of DB).
+ * Seller Alert is 80% of the Full Address target (51.2% of DB).
  * Counts use `Math.round(...)` so TEAM and AGENT views stay accurate on every future snapshot.
  */
+export const DB_RECON_2027_CASCADE = 0.80;
 export const DB_RECON_2027_YLOPO_OF_GOOD_EMAIL = 0.80;
-const DB_RECON_2027_GOOD_EMAIL_SHARE = 0.60;
+export const DB_RECON_2027_GOOD_EMAIL_SHARE = 0.80;
+export const DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL = 0.80;
+export const DB_RECON_2027_SELLER_ALERT_OF_FULL_ADDRESS = 0.80;
 
 export const DB_RECON_2027_TARGETS = {
-  ylopo_link: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_YLOPO_OF_GOOD_EMAIL,
   good_email: DB_RECON_2027_GOOD_EMAIL_SHARE,
-  full_address: 0.80,
-  seller_report_fub: 0.40,
-  effective_seller_alert: 0.40,
+  full_address: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL,
+  ylopo_link: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_YLOPO_OF_GOOD_EMAIL,
+  seller_report_fub: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL * DB_RECON_2027_SELLER_ALERT_OF_FULL_ADDRESS,
+  effective_seller_alert: DB_RECON_2027_GOOD_EMAIL_SHARE * DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL * DB_RECON_2027_SELLER_ALERT_OF_FULL_ADDRESS,
 } as const;
 
 export type DbRecon2027TargetId = keyof typeof DB_RECON_2027_TARGETS;
@@ -287,19 +300,24 @@ export function stretchTargetCount(totalContacts: number | null, targetPct: numb
   return Math.round(totalContacts * targetPct);
 }
 
-/** Stretch target count for one metric. Ylopo Link is 80% of the rounded Good Email target. */
+/** Stretch target count for one metric, using the locked 80% cascade. */
 export function stretchTargetCountFor(id: DbRecon2027TargetId, totalContacts: number | null): number | null {
+  const goodEmailTarget = stretchTargetCount(totalContacts, DB_RECON_2027_TARGETS.good_email);
   switch (id) {
-    case "ylopo_link": {
-      const goodEmailTarget = stretchTargetCount(totalContacts, DB_RECON_2027_TARGETS.good_email);
+    case "good_email":
+      return goodEmailTarget;
+    case "full_address":
+      if (goodEmailTarget == null) return null;
+      return Math.round(goodEmailTarget * DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL);
+    case "ylopo_link":
       if (goodEmailTarget == null) return null;
       return Math.round(goodEmailTarget * DB_RECON_2027_YLOPO_OF_GOOD_EMAIL);
-    }
-    case "good_email":
-    case "full_address":
     case "seller_report_fub":
-    case "effective_seller_alert":
-      return stretchTargetCount(totalContacts, DB_RECON_2027_TARGETS[id]);
+    case "effective_seller_alert": {
+      const fullAddressTarget = stretchTargetCountFor("full_address", totalContacts);
+      if (fullAddressTarget == null) return null;
+      return Math.round(fullAddressTarget * DB_RECON_2027_SELLER_ALERT_OF_FULL_ADDRESS);
+    }
     default: {
       const _n: never = id;
       return _n;
@@ -331,19 +349,22 @@ export function targetMet(actual: number | null, targetCount: number | null): bo
 
 export function fmtTargetPct(targetPct: number): string {
   if (!Number.isFinite(targetPct)) return "—";
-  return `${Math.round(targetPct * 100)}%`;
+  const pct = Math.round(targetPct * 1000) / 10;
+  return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
 }
 
 /** Parenthetical shown next to a Stretch target count on Full Database progress. */
 export function stretchTargetCaption(id: DbRecon2027TargetId): string {
   switch (id) {
+    case "good_email":
+      return fmtTargetPct(DB_RECON_2027_TARGETS.good_email);
+    case "full_address":
+      return `${fmtTargetPct(DB_RECON_2027_FULL_ADDRESS_OF_GOOD_EMAIL)} of Good Email target · ${fmtTargetPct(DB_RECON_2027_TARGETS.full_address)} of DB`;
     case "ylopo_link":
       return `${fmtTargetPct(DB_RECON_2027_YLOPO_OF_GOOD_EMAIL)} of Good Email target · ${fmtTargetPct(DB_RECON_2027_TARGETS.ylopo_link)} of DB`;
-    case "good_email":
-    case "full_address":
     case "seller_report_fub":
     case "effective_seller_alert":
-      return fmtTargetPct(DB_RECON_2027_TARGETS[id]);
+      return `${fmtTargetPct(DB_RECON_2027_SELLER_ALERT_OF_FULL_ADDRESS)} of Full Address target · ${fmtTargetPct(DB_RECON_2027_TARGETS.effective_seller_alert)} of DB`;
     default: {
       const _n: never = id;
       return _n;
@@ -408,6 +429,132 @@ export function contactsToNextTier(alerts: number | null, remaining: number | nu
   return { next, need, nextPct };
 }
 
+export function isDailySnapshotKey(key: SnapshotKey): boolean {
+  return ISO_DATE_KEY.test(key);
+}
+
+export function isAnchorSnapshotKey(key: SnapshotKey): key is AnchorSnapshotKey {
+  return (ANCHOR_SNAPSHOT_KEYS as readonly string[]).includes(key);
+}
+
+export type SnapshotKind = "live" | "locked" | "milestone" | "daily";
+
+export type SnapshotStop = {
+  key: SnapshotKey;
+  label: string;
+  short: string;
+  date: string | null;
+  locked: boolean;
+  kind: SnapshotKind;
+};
+
+export function snapshotKind(row: Pick<TeamRow, "snapshot_key" | "is_locked">): SnapshotKind {
+  if (row.snapshot_key === SNAPSHOT_CURRENT) return "live";
+  if (row.is_locked) return "locked";
+  if (row.snapshot_key === SNAPSHOT_DEC18) return "milestone";
+  return "daily";
+}
+
+export function snapshotStatusLabel(kind: SnapshotKind): string {
+  switch (kind) {
+    case "live":
+      return "LIVE TELEMETRY";
+    case "locked":
+      return "LOCKED SNAPSHOT";
+    case "milestone":
+      return "MILESTONE";
+    case "daily":
+      return "DAILY SNAPSHOT";
+    default: {
+      const _n: never = kind;
+      return _n;
+    }
+  }
+}
+
+export function formatDailyShort(iso: string | null | undefined, key: SnapshotKey): string {
+  const src = iso && ISO_DATE_KEY.test(iso) ? iso : (ISO_DATE_KEY.test(key) ? key : "");
+  if (!src) return key.replace(/_/g, " ").toUpperCase();
+  const month = MONTH_SHORT[Number(src.slice(5, 7)) - 1];
+  const day = Number(src.slice(8, 10));
+  if (!month || !Number.isFinite(day)) return key.toUpperCase();
+  return `${month} ${day}`.toUpperCase();
+}
+
+function snapshotShort(row: TeamRow): string {
+  switch (row.snapshot_key) {
+    case SNAPSHOT_DEC07:
+      return "DEC 7";
+    case SNAPSHOT_DEC18:
+      return "DEC 18";
+    case SNAPSHOT_DEC23:
+      return "DEC 23";
+    case SNAPSHOT_CURRENT:
+      return "LIVE";
+    default:
+      return formatDailyShort(row.snapshot_date, row.snapshot_key);
+  }
+}
+
+function stopFromRow(row: TeamRow): SnapshotStop {
+  return {
+    key: row.snapshot_key,
+    label: row.snapshot_label?.trim() || snapshotShort(row),
+    short: snapshotShort(row),
+    date: row.snapshot_date,
+    locked: row.is_locked,
+    kind: snapshotKind(row),
+  };
+}
+
+const FALLBACK_STOPS: SnapshotStop[] = [
+  { key: SNAPSHOT_DEC07, label: "Dec 7 Baseline", short: "DEC 7", date: "2026-12-07", locked: true, kind: "locked" },
+  { key: SNAPSHOT_DEC18, label: "Dec 18 Reference", short: "DEC 18", date: "2026-12-18", locked: false, kind: "milestone" },
+  { key: SNAPSHOT_DEC23, label: "Dec 23 Actuals", short: "DEC 23", date: "2026-12-23", locked: true, kind: "locked" },
+  { key: SNAPSHOT_CURRENT, label: "Current / Live", short: "LIVE", date: null, locked: false, kind: "live" },
+];
+
+export function sortTeamSnapshots(rows: TeamRow[]): TeamRow[] {
+  return rows.slice().sort((a, b) => {
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+    return String(a.snapshot_date ?? "").localeCompare(String(b.snapshot_date ?? ""));
+  });
+}
+
+/** Ordered selector stops from team rows. Omits a dated today-row when `current` already covers that date. */
+export function teamSnapshotStops(team: TeamRow[]): SnapshotStop[] {
+  if (!team.length) return FALLBACK_STOPS;
+  const ordered = sortTeamSnapshots(team);
+  const liveDate = ordered.find((row) => row.snapshot_key === SNAPSHOT_CURRENT)?.snapshot_date ?? null;
+  return ordered
+    .filter((row) => {
+      if (!isDailySnapshotKey(row.snapshot_key)) return true;
+      if (!liveDate) return true;
+      return row.snapshot_date !== liveDate && row.snapshot_key !== liveDate;
+    })
+    .map(stopFromRow);
+}
+
+/** Agent view: Dec 23, daily keys that have agent rows, and LIVE. */
+export function agentSnapshotStops(teamStops: SnapshotStop[], agents: AgentRow[]): SnapshotStop[] {
+  const keysWithAgents = new Set(agents.map((row) => row.snapshot_key));
+  return teamStops.filter((stop) => {
+    if (stop.key === SNAPSHOT_DEC07 || stop.key === SNAPSHOT_DEC18) return false;
+    if (stop.key === SNAPSHOT_DEC23 || stop.key === SNAPSHOT_CURRENT) return true;
+    return keysWithAgents.has(stop.key);
+  });
+}
+
+export function snapshotKeys(stops: SnapshotStop[]): SnapshotKey[] {
+  return stops.map((stop) => stop.key);
+}
+
+/** By Agent / Ponds tables have no dec07 or dec18 rows, so those milestones read Dec 23. */
+export function tableSnapshotKey(key: SnapshotKey): SnapshotKey {
+  if (key === SNAPSHOT_DEC07 || key === SNAPSHOT_DEC18) return SNAPSHOT_DEC23;
+  return key;
+}
+
 export function teamByKey(rows: TeamRow[], key: SnapshotKey): TeamRow | undefined {
   return rows.find((r) => r.snapshot_key === key);
 }
@@ -416,8 +563,8 @@ export function resolveTeamField(team: TeamRow[], key: SnapshotKey, field: keyof
   const row = teamByKey(team, key);
   const direct = asNum(row?.[field]);
   if (direct != null) return { value: direct, fallback: false };
-  if (key === "current") {
-    const locked = asNum(teamByKey(team, "dec23")?.[field]);
+  if (key === SNAPSHOT_CURRENT) {
+    const locked = asNum(teamByKey(team, SNAPSHOT_DEC23)?.[field]);
     if (locked != null) return { value: locked, fallback: true };
   }
   return { value: null, fallback: false };
@@ -430,7 +577,9 @@ export function agentDisplayName(row: AgentRow): string {
 export function agentsForSnapshot(rows: AgentRow[], key: SnapshotKey): AgentRow[] {
   const exact = rows.filter((r) => r.snapshot_key === key);
   if (exact.length) return exact;
-  if (key === "current") return rows.filter((r) => r.snapshot_key === "dec23");
+  if (key === SNAPSHOT_CURRENT || key === SNAPSHOT_DEC07 || key === SNAPSHOT_DEC18) {
+    return rows.filter((r) => r.snapshot_key === SNAPSHOT_DEC23);
+  }
   return [];
 }
 
@@ -438,8 +587,8 @@ export function resolveAgentField(rows: AgentRow[], userId: number, key: Snapsho
   const row = rows.find((r) => r.fub_user_id === userId && r.snapshot_key === key);
   const direct = asNum(row?.[field]);
   if (direct != null) return { value: direct, fallback: false };
-  if (key === "current") {
-    const locked = asNum(rows.find((r) => r.fub_user_id === userId && r.snapshot_key === "dec23")?.[field]);
+  if (key === SNAPSHOT_CURRENT) {
+    const locked = asNum(rows.find((r) => r.fub_user_id === userId && r.snapshot_key === SNAPSHOT_DEC23)?.[field]);
     if (locked != null) return { value: locked, fallback: true };
   }
   return { value: null, fallback: false };
@@ -448,7 +597,9 @@ export function resolveAgentField(rows: AgentRow[], userId: number, key: Snapsho
 export function pondsForSnapshot(rows: PondRow[], key: SnapshotKey): PondRow[] {
   const exact = rows.filter((r) => r.snapshot_key === key);
   if (exact.length) return exact;
-  if (key === "current" || key === "dec07" || key === "dec18") return rows.filter((r) => r.snapshot_key === "dec23");
+  if (key === SNAPSHOT_CURRENT || key === SNAPSHOT_DEC07 || key === SNAPSHOT_DEC18) {
+    return rows.filter((r) => r.snapshot_key === SNAPSHOT_DEC23);
+  }
   return [];
 }
 
@@ -456,8 +607,8 @@ export function resolvePondField(rows: PondRow[], pondId: number, key: SnapshotK
   const row = rows.find((r) => r.pond_id === pondId && r.snapshot_key === key);
   const direct = asNum(row?.[field]);
   if (direct != null) return { value: direct, fallback: false };
-  if (key !== "dec23") {
-    const locked = asNum(rows.find((r) => r.pond_id === pondId && r.snapshot_key === "dec23")?.[field]);
+  if (key === SNAPSHOT_CURRENT) {
+    const locked = asNum(rows.find((r) => r.pond_id === pondId && r.snapshot_key === SNAPSHOT_DEC23)?.[field]);
     if (locked != null) return { value: locked, fallback: true };
   }
   return { value: null, fallback: false };
@@ -482,7 +633,7 @@ export function uniqueAgents(rows: AgentRow[]): AgentRow[] {
   const map = new Map<number, AgentRow>();
   for (const row of rows) {
     const prev = map.get(row.fub_user_id);
-    if (!prev || row.snapshot_key === "current") map.set(row.fub_user_id, row);
+    if (!prev || row.snapshot_key === SNAPSHOT_CURRENT) map.set(row.fub_user_id, row);
   }
   return [...map.values()].sort((a, b) => agentDisplayName(a).localeCompare(agentDisplayName(b)));
 }
@@ -509,21 +660,23 @@ export function gaugePoint(cx: number, cy: number, r: number, t: number, start =
   return polar(cx, cy, r, start + clamped * sweep);
 }
 
-export function snapshotIndex(key: SnapshotKey, agentView: boolean): number {
-  const keys = agentView ? AGENT_SNAPSHOTS : SNAPSHOTS.map((s) => s.key);
+export function snapshotIndex(key: SnapshotKey, keys: SnapshotKey[]): number {
   const i = keys.indexOf(key);
   return i < 0 ? 0 : i;
 }
 
-export function stepSnapshot(key: SnapshotKey, dir: -1 | 1, agentView: boolean): SnapshotKey {
-  const keys = agentView ? AGENT_SNAPSHOTS : SNAPSHOTS.map((s) => s.key);
-  const i = snapshotIndex(key, agentView);
+export function stepSnapshot(key: SnapshotKey, dir: -1 | 1, keys: SnapshotKey[]): SnapshotKey {
+  if (!keys.length) return key;
+  const i = snapshotIndex(key, keys);
   const next = Math.max(0, Math.min(keys.length - 1, i + dir));
   return keys[next] ?? key;
 }
 
-export function clampAgentSnapshot(key: SnapshotKey): SnapshotKey {
-  return key === "dec23" || key === "current" ? key : "dec23";
+export function clampSnapshot(key: SnapshotKey, keys: SnapshotKey[]): SnapshotKey {
+  if (keys.includes(key)) return key;
+  if (keys.includes(SNAPSHOT_CURRENT)) return SNAPSHOT_CURRENT;
+  if (keys.includes(SNAPSHOT_DEC23)) return SNAPSHOT_DEC23;
+  return keys[keys.length - 1] ?? SNAPSHOT_CURRENT;
 }
 
 export function breakdownNum(row: BreakdownRow, field: "value" | "dec07_value" | "dec23_value" | "pct_of_total" | "pct_of_base"): number | null {

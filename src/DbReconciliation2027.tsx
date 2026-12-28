@@ -3,17 +3,17 @@ import { supabase } from "./sb";
 import { AgentPin } from "./agentPin";
 import "./dbRecon2027.css";
 import {
-  AGENT_SNAPSHOTS,
-  DB_RECON_2027_TARGETS,
-  SNAPSHOTS,
+  SNAPSHOT_CURRENT,
+  SNAPSHOT_DEC23,
   TIERS,
   agentDisplayName,
+  agentSnapshotStops,
   agentsForSnapshot,
   asNum,
   assetUrl,
   breakdownNum,
   breakdownPct,
-  clampAgentSnapshot,
+  clampSnapshot,
   contactsToMissionReady,
   contactsToNextTier,
   contactsToTarget,
@@ -39,11 +39,16 @@ import {
   resolvePondField,
   resolveTeamField,
   sectionLabel,
+  snapshotKeys,
+  snapshotKind,
+  snapshotStatusLabel,
   stepSnapshot,
-  stretchTargetCount,
+  stretchTargetCountFor,
+  tableSnapshotKey,
   targetFillPct,
   targetMet,
   teamByKey,
+  teamSnapshotStops,
   tierFrom,
   tierMeta,
   uniqueAgents,
@@ -69,6 +74,8 @@ import {
   type ReconMode,
   type ScopeMode,
   type SnapshotKey,
+  type SnapshotKind,
+  type SnapshotStop,
   type SpendRow,
   type StaffTable,
   type TeamRow,
@@ -201,7 +208,7 @@ function FullDbProgress(props: { metrics: FullDbMetric[]; showDelta: boolean; vs
             <div
               className="track"
               role="progressbar"
-              aria-label={`${m.label} Stretch 2027 target (${m.targetCaption})`}
+              aria-label={`${m.label} Stretch 2027 target ${fmtCount(m.targetCount)} (${m.targetCaption})`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(fill)}
@@ -539,6 +546,106 @@ function CountyStaffSection(props: {
   );
 }
 
+function SnapshotRail(props: {
+  stops: SnapshotStop[];
+  active: SnapshotKey;
+  agentView: boolean;
+  onChange: (key: SnapshotKey) => void;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const keys = snapshotKeys(props.stops);
+  const index = Math.max(0, keys.indexOf(props.active));
+  const current = props.stops[index] ?? props.stops[0] ?? null;
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const chip = rail.querySelector<HTMLElement>(`[data-snap="${CSS.escape(props.active)}"]`);
+    chip?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [props.active, props.stops]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      props.onChange(stepSnapshot(props.active, e.key === "ArrowRight" ? 1 : -1, keys));
+    }
+  };
+
+  return (
+    <div className="recon-snaprail-wrap">
+      <div className="recon-snaprail-head">
+        <div className="ck-placard">Snapshot</div>
+        <div className="recon-snaprail-now">
+          <b>{current?.short ?? "—"}</b>
+          <span className="ck-placard">{current?.label ?? "No snapshots loaded"}</span>
+        </div>
+      </div>
+      <div className="recon-snapstep">
+        <button
+          type="button"
+          className="recon-snapnav"
+          aria-label="Previous snapshot"
+          disabled={index <= 0}
+          onClick={() => props.onChange(stepSnapshot(props.active, -1, keys))}
+        >
+          Prev
+        </button>
+        <div
+          ref={railRef}
+          className="recon-snaprail"
+          role="listbox"
+          tabIndex={0}
+          aria-label="Snapshot timeline"
+          aria-activedescendant={current ? `snap-${current.key}` : undefined}
+          onKeyDown={onKey}
+        >
+          {props.stops.map((stop) => (
+            <button
+              key={stop.key}
+              id={`snap-${stop.key}`}
+              type="button"
+              role="option"
+              data-snap={stop.key}
+              aria-selected={props.active === stop.key}
+              className={"recon-snapchip" + (props.active === stop.key ? " on" : "") + (stop.kind === "live" ? " live" : "") + (stop.kind === "locked" ? " locked" : "")}
+              onClick={() => props.onChange(stop.key)}
+            >
+              {stop.short}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="recon-snapnav"
+          aria-label="Next snapshot"
+          disabled={index >= keys.length - 1}
+          onClick={() => props.onChange(stepSnapshot(props.active, 1, keys))}
+        >
+          Next
+        </button>
+      </div>
+      {props.agentView ? <div className="ck-placard recon-agent-note">Per-agent baseline starts Dec 23</div> : null}
+    </div>
+  );
+}
+
+function ledClass(kind: SnapshotKind): string {
+  switch (kind) {
+    case "live":
+      return "live";
+    case "locked":
+      return "lock";
+    case "milestone":
+      return "milestone";
+    case "daily":
+      return "daily";
+    default: {
+      const _n: never = kind;
+      return _n;
+    }
+  }
+}
+
 function StageTrack(props: { tier: TierId | null }) {
   return (
     <div className="waypoint-track">
@@ -573,7 +680,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const [countyUnavailable, setCountyUnavailable] = useState(false);
 
   const [mode, setMode] = useState<ReconMode>("TEAM");
-  const [snapshot, setSnapshot] = useState<SnapshotKey>("current");
+  const [snapshot, setSnapshot] = useState<SnapshotKey>(SNAPSHOT_CURRENT);
   const [deltaMode, setDeltaMode] = useState<DeltaMode>("abs");
   const [scope, setScope] = useState<ScopeMode>("tx");
   const [gearsOn, setGearsOn] = useState(true);
@@ -637,7 +744,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
       }
       if (cancel) return;
       setIsStaff(staff);
-      const teamQ = supabase.from("db_recon_2027_team").select("*").order("sort_order");
+      const teamQ = supabase.from("db_recon_2027_team").select("*").order("sort_order", { ascending: true }).order("snapshot_date", { ascending: true });
       const agentQ = supabase.from("db_recon_2027_agents").select("*");
       const planQ = supabase.from("db_recon_2027_plan").select("*").order("sort_order", { ascending: true });
       const countyQ = supabase
@@ -696,9 +803,16 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   }, [roster]);
 
   const agentView = mode === "AGENT";
-  const activeSnap = agentView ? clampAgentSnapshot(snapshot) : snapshot;
+  const teamStops = useMemo(() => teamSnapshotStops(team), [team]);
+  const agentStops = useMemo(() => agentSnapshotStops(teamStops, agents), [teamStops, agents]);
+  const visibleStops = agentView ? agentStops : teamStops;
+  const visibleKeys = snapshotKeys(visibleStops);
+  const activeSnap = clampSnapshot(snapshot, visibleKeys);
   const teamRow = teamByKey(team, activeSnap);
-  const live = activeSnap === "current";
+  const activeStop = visibleStops.find((stop) => stop.key === activeSnap) ?? teamStops.find((stop) => stop.key === activeSnap) ?? null;
+  const statusKind: SnapshotKind = activeSnap === SNAPSHOT_CURRENT
+    ? "live"
+    : (activeStop?.kind ?? (teamRow ? snapshotKind(teamRow) : "daily"));
 
   const selectedAgent = roster.find((a) => a.fub_user_id === agentId) ?? roster[0] ?? null;
   const selectedCountyPull = selectedAgent
@@ -710,26 +824,20 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const grain = { ["--ck-grain" as string]: `url(${assetUrl("panel-grain.svg")})` } as CSSProperties;
 
   const changeSnap = (key: SnapshotKey) => {
-    if (agentView && !AGENT_SNAPSHOTS.includes(key)) return;
-    if (key === snapshot) return;
-    const order = SNAPSHOTS.map((s) => s.key);
-    bumpGears(order.indexOf(key) >= order.indexOf(snapshot) ? 1 : -1);
+    if (!visibleKeys.includes(key)) return;
+    if (key === activeSnap) return;
+    bumpGears(visibleKeys.indexOf(key) >= visibleKeys.indexOf(activeSnap) ? 1 : -1);
     setSnapshot(key);
-  };
-
-  const onKnobKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      const next = stepSnapshot(activeSnap, e.key === "ArrowRight" ? 1 : -1, agentView);
-      changeSnap(next);
-    }
   };
 
   const changeMode = (next: ReconMode) => {
     if (next === mode) return;
     bumpGears(1);
     setMode(next);
-    if (next === "AGENT") setSnapshot((s) => clampAgentSnapshot(s));
+    if (next === "AGENT") {
+      const nextKeys = snapshotKeys(agentSnapshotStops(teamStops, agents));
+      setSnapshot((s) => clampSnapshot(s, nextKeys));
+    }
   };
 
   if (load === "loading") {
@@ -776,13 +884,13 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const agentNonTx = agentField("remaining_non_tx");
   const agentHasLink = agentField("remaining_has_ylopo_link");
   const agentNeedsAdd = agentField("remaining_needs_ylopo_add");
-  const agentBaseAlert = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "effective_seller_alert_have") : { value: null, fallback: false };
-  const agentBaseTotal = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "total_contacts") : { value: null, fallback: false };
-  const agentBaseEmail = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "good_email_have") : { value: null, fallback: false };
-  const agentBaseAddr = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "full_address_have") : { value: null, fallback: false };
-  const agentBaseYlopo = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "ylopo_link_have") : { value: null, fallback: false };
-  const agentBaseSeller = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "seller_report_have") : { value: null, fallback: false };
-  const agentBaseRemTx = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, "dec23", "remaining_tx") : { value: null, fallback: false };
+  const agentBaseAlert = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "effective_seller_alert_have") : { value: null, fallback: false };
+  const agentBaseTotal = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "total_contacts") : { value: null, fallback: false };
+  const agentBaseEmail = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "good_email_have") : { value: null, fallback: false };
+  const agentBaseAddr = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "full_address_have") : { value: null, fallback: false };
+  const agentBaseYlopo = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "ylopo_link_have") : { value: null, fallback: false };
+  const agentBaseSeller = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "seller_report_have") : { value: null, fallback: false };
+  const agentBaseRemTx = selectedAgent ? resolveAgentField(agents, selectedAgent.fub_user_id, SNAPSHOT_DEC23, "remaining_tx") : { value: null, fallback: false };
 
   const usingAgent = mode === "AGENT";
   const total = usingAgent ? agentTotal : teamTotal;
@@ -813,7 +921,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
     baseAddress: usingAgent ? agentBaseAddr.value : baseAddr.value,
     baseSellerAlert: usingAgent ? agentBaseSeller.value : baseSeller.value,
   });
-  const alertTarget = stretchTargetCount(total.value, DB_RECON_2027_TARGETS.effective_seller_alert);
+  const alertTarget = stretchTargetCountFor("effective_seller_alert", total.value);
   const alertOfTarget = pctOfTarget(alert.value, alertTarget);
   const alertTargetMet = targetMet(alert.value, alertTarget);
   const planInfo = planSummary(plan);
@@ -842,21 +950,20 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   const alertDeltaPct = deltaPct(alert.value, baselineAlert.value);
   const clearedPct = remTx.value != null && baselineRem.value ? ((baselineRem.value - remTx.value) / baselineRem.value) * 100 : null;
 
-  const knobAngle = SNAPSHOTS.find((s) => s.key === activeSnap)?.angle ?? 135;
   const gearsLive = gearsOn && !reduceMotion.current;
   const driverRot = gearsLive || gearsOn ? gearAngle : 0;
   const followerRot = gearsOn ? -(4 / 3) * gearAngle : 0;
 
   const fleet = TIERS.map((t) => {
     const members = roster.filter((a) => isActiveAgent(a)).filter((a) => {
-      const al = resolveAgentField(agents, a.fub_user_id, "current", "effective_seller_alert_have").value;
-      const rem = resolveAgentField(agents, a.fub_user_id, "current", "remaining_tx").value;
+      const al = resolveAgentField(agents, a.fub_user_id, SNAPSHOT_CURRENT, "effective_seller_alert_have").value;
+      const rem = resolveAgentField(agents, a.fub_user_id, SNAPSHOT_CURRENT, "remaining_tx").value;
       return tierFrom(readinessPct(al, rem), rem) === t.id;
     });
     return { ...t, count: members.length, ids: members.map((m) => m.fub_user_id) };
   });
 
-  const tableSnap = activeSnap === "dec07" || activeSnap === "dec18" ? "dec23" : activeSnap;
+  const tableSnap = tableSnapshotKey(activeSnap);
   const pondSource = pondsForSnapshot(ponds, tableSnap);
   const agentSource = agentsForSnapshot(agents, tableSnap);
   const telemetryKind: TelemetryKind = tableKind === "PONDS" ? "PONDS" : "AGENTS";
@@ -875,7 +982,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
 
   const pondTelemetry: TelemetryRow[] = pondSource.map((p) => {
     const nums = blankNums();
-    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolvePondField(ponds, p.pond_id, activeSnap, field).value;
+    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolvePondField(ponds, p.pond_id, tableSnap, field).value;
     const rem = remainingForScope(nums.remaining_tx, nums.remaining_excl_unsynced, nums.remaining_non_tx, scope);
     return {
       id: String(p.pond_id),
@@ -892,7 +999,7 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
   });
   const agentTelemetry: TelemetryRow[] = agentSource.map((a) => {
     const nums = blankNums();
-    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolveAgentField(agents, a.fub_user_id, activeSnap, field).value;
+    for (const field of SHARED_NUMERIC_FIELDS) nums[field] = resolveAgentField(agents, a.fub_user_id, tableSnap, field).value;
     const rem = remainingForScope(nums.remaining_tx, nums.remaining_excl_unsynced, nums.remaining_non_tx, scope);
     return {
       id: String(a.fub_user_id),
@@ -1032,9 +1139,9 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
           <Crest />
           <div>
             <h1 className="recon-title">Database Reconciliation 2027</h1>
-            <div className={"recon-led " + (live ? "live" : "lock")}>
+            <div className={"recon-led " + ledClass(statusKind)}>
               <i />
-              {live ? "LIVE TELEMETRY" : "LOCKED SNAPSHOT"}
+              {snapshotStatusLabel(statusKind)}
             </div>
           </div>
         </div>
@@ -1086,43 +1193,13 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
         </AgentPin>
       ) : null}
 
+      <section className="recon-snapbar">
+        <SnapshotRail stops={visibleStops} active={activeSnap} agentView={agentView} onChange={changeSnap} />
+      </section>
+
       <section className="recon-deck">
-        <div className="recon-bay">
-          <div className="ck-placard" style={{ textAlign: "center" }}>Snapshot</div>
-          <div className="recon-knob-wrap">
-            <div
-              className="recon-knob"
-              role="slider"
-              tabIndex={0}
-              aria-label="Snapshot rotary knob"
-              aria-valuemin={0}
-              aria-valuemax={agentView ? 1 : 3}
-              aria-valuenow={SNAPSHOTS.findIndex((s) => s.key === activeSnap)}
-              aria-valuetext={SNAPSHOTS.find((s) => s.key === activeSnap)?.label}
-              onKeyDown={onKnobKey}
-              onClick={() => changeSnap(stepSnapshot(activeSnap, 1, agentView) === activeSnap ? (agentView ? "dec23" : "dec07") : stepSnapshot(activeSnap, 1, agentView))}
-            >
-              <div className="recon-knob-pointer" style={{ transform: `rotate(${knobAngle}deg)` }} />
-              <div className="recon-knob-hub" />
-            </div>
-            <div className="recon-detents">
-              {SNAPSHOTS.map((s) => {
-                const dim = agentView && !AGENT_SNAPSHOTS.includes(s.key);
-                return (
-                  <button
-                    key={s.key}
-                    type="button"
-                    className={"recon-detent" + (activeSnap === s.key ? " on" : "") + (dim ? " dim" : "")}
-                    disabled={dim}
-                    onClick={() => changeSnap(s.key)}
-                  >
-                    {s.short}
-                  </button>
-                );
-              })}
-            </div>
-            {agentView ? <div className="ck-placard recon-agent-note">Per-agent baseline starts Dec 23</div> : null}
-          </div>
+        <div className="recon-bay recon-gear-bay">
+          <div className="ck-placard" style={{ textAlign: "center" }}>Motion</div>
           <div className="gear-scale">
             <div className="gear-window" aria-hidden>
               <img className="gear-driver" src={assetUrl("gear-driver-16t.svg")} alt="" width={120} height={120} style={{ transform: `rotate(${driverRot}deg)` }} />
