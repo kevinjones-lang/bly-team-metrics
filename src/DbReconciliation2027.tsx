@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { supabase } from "./sb";
 import { AgentPin } from "./agentPin";
+import { SkySlopeAuditSection } from "./SkySlopeAuditSection";
+import { HarBuyersSection } from "./HarBuyersSection";
 import "./dbRecon2027.css";
 import {
   SNAPSHOT_CURRENT,
@@ -1746,6 +1748,14 @@ export default function DbReconciliation2027({ fixture }: { fixture?: ReconFixtu
 
         {isStaff && mode === "TEAM" ? (
           <CountyStaffSection rows={countyPulls} breakdown={breakdown} unavailable={countyUnavailable} />
+        ) : null}
+
+        {isStaff && mode === "TEAM" ? (
+          <SkySlopeAuditSection breakdown={breakdown} />
+        ) : null}
+
+        {isStaff && mode === "TEAM" ? (
+          <HarBuyersSection breakdown={breakdown} />
         ) : null}
       </section>
     </div>

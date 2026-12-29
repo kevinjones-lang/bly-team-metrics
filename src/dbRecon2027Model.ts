@@ -697,6 +697,10 @@ export function sectionLabel(section: string): string {
       return "24,438 cuts";
     case "county_address_pulls_dec2026":
       return "County Address Pulls (Dec 2026)";
+    case "skyslope_client_contacts_audit_dec2026":
+      return "SkySlope All-Time Client Contacts & FUB Audit";
+    case "har_buyers_verification_dec2026":
+      return "All-Time HAR Buyers Verification & FUB Handoff";
     default:
       return section.replace(/_/g, " ");
   }
@@ -847,6 +851,207 @@ export function matchesCountyStatusFilter(row: CountyPullRow, filter: CountyPull
 export function countyPullForAgent(rows: CountyPullRow[], fubUserId: number | null | undefined): CountyPullRow | null {
   if (fubUserId == null) return rows[0] ?? null;
   return rows.find((row) => row.fub_user_id === fubUserId) ?? null;
+}
+
+export const SKYSLOPE_CLIENT_CONTACTS_AUDIT_SECTION = "skyslope_client_contacts_audit_dec2026";
+
+export const SKYSLOPE_AUDIT_GROUPS = [
+  "scope",
+  "fub_overall",
+  "not_in_fub_by_role",
+  "closed_buyers",
+  "closed_buyers_addresses",
+  "phases_completed",
+] as const;
+export type SkySlopeAuditGroup = (typeof SKYSLOPE_AUDIT_GROUPS)[number];
+
+export type SkySlopeEmailSplit = { withEmail: number; withoutEmail: number };
+
+export type SkySlopeAuditModel = {
+  rows: BreakdownRow[];
+  scope: BreakdownRow[];
+  fubOverall: BreakdownRow[];
+  notInFubByRole: BreakdownRow[];
+  closedBuyers: BreakdownRow[];
+  closedBuyerAddresses: BreakdownRow[];
+  phasesCompleted: BreakdownRow[];
+  contactRows: number | null;
+  matchedInFub: number | null;
+  notInFub: number | null;
+  notInFubWithValidEmail: number | null;
+  closedBuyerRows: number | null;
+  blyClosedBuyersMatched: number | null;
+};
+
+const EMAIL_SPLIT_RE = /(\d[\d,]*)\s+with valid email\s*[·•\-–]\s*(\d[\d,]*)\s+without valid email/i;
+
+function parseCountToken(raw: string): number | null {
+  const n = Number(raw.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+export function isSkySlopeAuditGroup(value: string | null | undefined): value is SkySlopeAuditGroup {
+  return (SKYSLOPE_AUDIT_GROUPS as readonly string[]).includes(value ?? "");
+}
+
+export function skyslopeAuditRows(breakdown: BreakdownRow[]): BreakdownRow[] {
+  return breakdown
+    .filter((row) => row.section === SKYSLOPE_CLIENT_CONTACTS_AUDIT_SECTION)
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+}
+
+export function skyslopeAuditGroup(rows: BreakdownRow[], group: SkySlopeAuditGroup): BreakdownRow[] {
+  return rows.filter((row) => row.segment_group === group);
+}
+
+export function findSkySlopeAuditRow(rows: BreakdownRow[], label: string): BreakdownRow | null {
+  const needle = label.trim().toLowerCase();
+  return rows.find((row) => row.label.trim().toLowerCase() === needle) ?? null;
+}
+
+export function skySlopeAuditValue(rows: BreakdownRow[], label: string): number | null {
+  const row = findSkySlopeAuditRow(rows, label);
+  return row ? breakdownNum(row, "value") : null;
+}
+
+export function parseNotInFubEmailSplit(notes: string | null | undefined): SkySlopeEmailSplit | null {
+  if (!notes) return null;
+  const match = sanitizeCountyNotes(notes)?.match(EMAIL_SPLIT_RE);
+  if (!match) return null;
+  const withEmail = parseCountToken(match[1]);
+  const withoutEmail = parseCountToken(match[2]);
+  if (withEmail == null || withoutEmail == null) return null;
+  return { withEmail, withoutEmail };
+}
+
+export function sumNotInFubValidEmail(rows: BreakdownRow[]): number | null {
+  let total = 0;
+  let seen = false;
+  for (const row of rows) {
+    const split = parseNotInFubEmailSplit(row.notes);
+    if (!split) continue;
+    seen = true;
+    total += split.withEmail;
+  }
+  return seen ? total : null;
+}
+
+export function skySlopeAuditNotes(notes: string | null | undefined): string | null {
+  return sanitizeCountyNotes(notes);
+}
+
+export function isSellerRepOnlyBuyerRow(row: BreakdownRow): boolean {
+  return /seller\s*rep/i.test(row.label);
+}
+
+export function isBlyClosedBuyerMatchedRow(row: BreakdownRow): boolean {
+  return /bly/i.test(row.label) && /matched/i.test(row.label) && !/not in fub/i.test(row.label);
+}
+
+export function isAddressProportionRow(row: BreakdownRow): boolean {
+  return !/mailing address/i.test(row.label);
+}
+
+export function skyslopeAuditModel(breakdown: BreakdownRow[]): SkySlopeAuditModel | null {
+  const rows = skyslopeAuditRows(breakdown);
+  if (!rows.length) return null;
+  const scope = skyslopeAuditGroup(rows, "scope");
+  const fubOverall = skyslopeAuditGroup(rows, "fub_overall");
+  const notInFubByRole = skyslopeAuditGroup(rows, "not_in_fub_by_role");
+  const closedBuyers = skyslopeAuditGroup(rows, "closed_buyers");
+  const closedBuyerAddresses = skyslopeAuditGroup(rows, "closed_buyers_addresses");
+  const phasesCompleted = skyslopeAuditGroup(rows, "phases_completed");
+  const matchedBly = closedBuyers.find(isBlyClosedBuyerMatchedRow) ?? null;
+  return {
+    rows,
+    scope,
+    fubOverall,
+    notInFubByRole,
+    closedBuyers,
+    closedBuyerAddresses,
+    phasesCompleted,
+    contactRows: skySlopeAuditValue(scope, "All Client Contact Rows"),
+    matchedInFub: skySlopeAuditValue(fubOverall, "Matched in FUB"),
+    notInFub: skySlopeAuditValue(fubOverall, "Not in FUB"),
+    notInFubWithValidEmail: sumNotInFubValidEmail(notInFubByRole),
+    closedBuyerRows: skySlopeAuditValue(scope, "Closed Buyers Rows"),
+    blyClosedBuyersMatched: matchedBly ? breakdownNum(matchedBly, "value") : null,
+  };
+}
+
+export const HAR_BUYERS_VERIFICATION_SECTION = "har_buyers_verification_dec2026";
+
+export const HAR_BUYERS_GROUPS = [
+  "har_scope",
+  "ownership_status",
+  "fub_handoff",
+  "missing_by_county",
+] as const;
+export type HarBuyersGroup = (typeof HAR_BUYERS_GROUPS)[number];
+
+export type HarBuyersModel = {
+  rows: BreakdownRow[];
+  scope: BreakdownRow[];
+  ownershipStatus: BreakdownRow[];
+  fubHandoff: BreakdownRow[];
+  missingByCounty: BreakdownRow[];
+  verified: number | null;
+  stillOwn: number | null;
+  stillOwnPct: number | null;
+  fubUpdatesQueued: number | null;
+  missingFromFub: number | null;
+};
+
+export function harBuyersRows(breakdown: BreakdownRow[]): BreakdownRow[] {
+  return breakdown
+    .filter((row) => row.section === HAR_BUYERS_VERIFICATION_SECTION)
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+}
+
+export function harBuyersGroup(rows: BreakdownRow[], group: HarBuyersGroup): BreakdownRow[] {
+  return rows.filter((row) => row.segment_group === group);
+}
+
+export function findHarBuyersRow(rows: BreakdownRow[], label: string): BreakdownRow | null {
+  const needle = label.trim().toLowerCase();
+  return rows.find((row) => row.label.trim().toLowerCase() === needle) ?? null;
+}
+
+export function harBuyersValue(rows: BreakdownRow[], label: string): number | null {
+  const row = findHarBuyersRow(rows, label);
+  return row ? breakdownNum(row, "value") : null;
+}
+
+export function harBuyersPct(rows: BreakdownRow[], label: string): number | null {
+  const row = findHarBuyersRow(rows, label);
+  return row ? breakdownNum(row, "pct_of_total") : null;
+}
+
+export function harBuyersNotes(notes: string | null | undefined): string | null {
+  return sanitizeCountyNotes(notes);
+}
+
+export function harBuyersModel(breakdown: BreakdownRow[]): HarBuyersModel | null {
+  const rows = harBuyersRows(breakdown);
+  if (!rows.length) return null;
+  const scope = harBuyersGroup(rows, "har_scope");
+  const ownershipStatus = harBuyersGroup(rows, "ownership_status");
+  const fubHandoff = harBuyersGroup(rows, "fub_handoff");
+  const missingByCounty = harBuyersGroup(rows, "missing_by_county");
+  return {
+    rows,
+    scope,
+    ownershipStatus,
+    fubHandoff,
+    missingByCounty,
+    verified: harBuyersValue(scope, "All-Time HAR Buyers Verified"),
+    stillOwn: harBuyersValue(scope, "Still Own Property (Active Homeowners)"),
+    stillOwnPct: harBuyersPct(scope, "Still Own Property (Active Homeowners)"),
+    fubUpdatesQueued: harBuyersValue(fubHandoff, "Existing FUB Active Homeowners (Updates Queued)"),
+    missingFromFub: harBuyersValue(fubHandoff, "Missing from FUB (Fresh RPR Valuation Pass)"),
+  };
 }
 
 export function planSummary(rows: PlanRow[]): { completed: number; total: number; current: PlanRow | null } {

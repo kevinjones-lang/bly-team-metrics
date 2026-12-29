@@ -306,9 +306,92 @@ const PLAN: PlanRow[] = [
   { id: 2, phase_code: "P2", title: "Daily snapshot cadence", status: "in_progress", status_label: "In Progress", owner_team: "Ops", summary: "Store a team snapshot every day until the 2027 job is done.", key_metrics: "Daily YYYY-MM-DD keys", sort_order: 2, as_of: "2026-12-28" },
 ];
 
+function breakdownRow(partial: Pick<BreakdownRow, "id" | "section" | "label" | "sort_order"> & Partial<BreakdownRow>): BreakdownRow {
+  return {
+    segment_group: null,
+    snapshot_key: "current",
+    dec07_value: null,
+    dec23_value: null,
+    value: null,
+    pct_of_total: null,
+    pct_of_base: null,
+    synced_in_fub: null,
+    still_blank_in_fub: null,
+    notes: null,
+    source: "fixture",
+    updated_at: UPDATED,
+    ...partial,
+  };
+}
+
 const BREAKDOWN: BreakdownRow[] = [
-  { id: 1, section: "tx_chunking", segment_group: null, label: "Has Ylopo Link", snapshot_key: "current", dec07_value: null, dec23_value: null, value: 210, pct_of_total: null, pct_of_base: null, synced_in_fub: null, still_blank_in_fub: null, notes: null, sort_order: 1, source: "fixture", updated_at: UPDATED },
-  { id: 2, section: "tx_chunking", segment_group: null, label: "Needs Ylopo Add", snapshot_key: "current", dec07_value: null, dec23_value: null, value: 162, pct_of_total: null, pct_of_base: null, synced_in_fub: null, still_blank_in_fub: null, notes: null, sort_order: 2, source: "fixture", updated_at: UPDATED },
+  breakdownRow({ id: 1, section: "tx_chunking", label: "Has Ylopo Link", value: 210, sort_order: 1 }),
+  breakdownRow({ id: 2, section: "tx_chunking", label: "Needs Ylopo Add", value: 162, sort_order: 2 }),
+];
+
+/** Local preview rows for the Dec 28 SkySlope audit. Role-level missing counts are fixture allocations that sum to the published 3,791 / 410 totals. */
+const SKYSLOPE_AUDIT: BreakdownRow[] = [
+  breakdownRow({ id: 101, section: "skyslope_client_contacts_audit_dec2026", segment_group: "scope", label: "SkySlope Transactions Audited", value: 3006, notes: "2,631 sales + 375 listings, Dec 15 2020 – Dec 27 2026", sort_order: 1 }),
+  breakdownRow({ id: 102, section: "skyslope_client_contacts_audit_dec2026", segment_group: "scope", label: "All Client Contact Rows", value: 8075, notes: "6,526 unique people", sort_order: 2 }),
+  breakdownRow({ id: 103, section: "skyslope_client_contacts_audit_dec2026", segment_group: "scope", label: "Duplicate Contact Rows", value: 2627, notes: "941 groups", sort_order: 3 }),
+  breakdownRow({ id: 104, section: "skyslope_client_contacts_audit_dec2026", segment_group: "scope", label: "Closed Buyers Rows", value: 2299, notes: "1,690 Bly + 609 Seller Rep Only", sort_order: 4 }),
+  breakdownRow({ id: 105, section: "skyslope_client_contacts_audit_dec2026", segment_group: "scope", label: "Live FUB Contacts Audited Against", value: 67007, notes: "As of Dec 28, 2026, 7:20 PM CT", sort_order: 5 }),
+  breakdownRow({ id: 106, section: "skyslope_client_contacts_audit_dec2026", segment_group: "fub_overall", label: "Matched in FUB", value: 3469, sort_order: 6 }),
+  breakdownRow({ id: 107, section: "skyslope_client_contacts_audit_dec2026", segment_group: "fub_overall", label: "Not in FUB", value: 3791, sort_order: 7 }),
+  breakdownRow({ id: 108, section: "skyslope_client_contacts_audit_dec2026", segment_group: "fub_overall", label: "Ambiguous (Multiple FUB Matches)", value: 184, sort_order: 8 }),
+  breakdownRow({ id: 109, section: "skyslope_client_contacts_audit_dec2026", segment_group: "fub_overall", label: "Entity / Trust / LLC (No Email Match)", value: 619, sort_order: 9 }),
+  breakdownRow({ id: 110, section: "skyslope_client_contacts_audit_dec2026", segment_group: "fub_overall", label: "Placeholders (TBD / NA)", value: 12, sort_order: 10 }),
+  breakdownRow({ id: 111, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Closed Seller", value: 1019, notes: "62 with valid email · 957 without valid email", sort_order: 11 }),
+  breakdownRow({ id: 112, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Closed Buyer", value: 1080, notes: "152 with valid email · 928 without valid email", sort_order: 12 }),
+  breakdownRow({ id: 113, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Cancelled Seller", value: 518, notes: "41 with valid email · 477 without valid email", sort_order: 13 }),
+  breakdownRow({ id: 114, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Closed Tenant", value: 364, notes: "51 with valid email · 313 without valid email", sort_order: 14 }),
+  breakdownRow({ id: 115, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Cancelled Buyer", value: 366, notes: "52 with valid email · 314 without valid email", sort_order: 15 }),
+  breakdownRow({ id: 116, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Closed Landlord", value: 285, notes: "24 with valid email · 261 without valid email", sort_order: 16 }),
+  breakdownRow({ id: 117, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Cancelled Landlord", value: 47, notes: "6 with valid email · 41 without valid email", sort_order: 17 }),
+  breakdownRow({ id: 118, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Active Seller", value: 36, notes: "9 with valid email · 27 without valid email", sort_order: 18 }),
+  breakdownRow({ id: 119, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Pending Buyer", value: 21, notes: "4 with valid email · 17 without valid email", sort_order: 19 }),
+  breakdownRow({ id: 120, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Pending Seller", value: 19, notes: "3 with valid email · 16 without valid email", sort_order: 20 }),
+  breakdownRow({ id: 121, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Cancelled Tenant", value: 17, notes: "2 with valid email · 15 without valid email", sort_order: 21 }),
+  breakdownRow({ id: 122, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Active Landlord", value: 9, notes: "3 with valid email · 6 without valid email", sort_order: 22 }),
+  breakdownRow({ id: 123, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Other Non-Closed Seller", value: 4, notes: "1 with valid email · 3 without valid email", sort_order: 23 }),
+  breakdownRow({ id: 124, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Pending Tenant", value: 3, notes: "0 with valid email · 3 without valid email", sort_order: 24 }),
+  breakdownRow({ id: 125, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Pending Landlord", value: 2, notes: "0 with valid email · 2 without valid email", sort_order: 25 }),
+  breakdownRow({ id: 126, section: "skyslope_client_contacts_audit_dec2026", segment_group: "not_in_fub_by_role", label: "Other Non-Closed Buyer", value: 1, notes: "0 with valid email · 1 without valid email", sort_order: 26 }),
+  breakdownRow({ id: 127, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Bly Closed Buyers · Matched", value: 1240, sort_order: 27 }),
+  breakdownRow({ id: 128, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Bly Closed Buyers · Not in FUB", value: 380, sort_order: 28 }),
+  breakdownRow({ id: 129, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Bly Closed Buyers · Ambiguous / Entity / Placeholder", value: 70, sort_order: 29 }),
+  breakdownRow({ id: 130, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Seller Rep Only · Matched", value: 55, sort_order: 30 }),
+  breakdownRow({ id: 131, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Seller Rep Only · Not in FUB", value: 514, sort_order: 31 }),
+  breakdownRow({ id: 132, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers", label: "Seller Rep Only · Ambiguous / Entity / Placeholder", value: 40, sort_order: 32 }),
+  breakdownRow({ id: 133, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers_addresses", label: "Exact or Normalized Address Match", value: 888, sort_order: 33 }),
+  breakdownRow({ id: 134, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers_addresses", label: "Same-Street Format / Unit / City Diff", value: 80, sort_order: 34 }),
+  breakdownRow({ id: 135, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers_addresses", label: "Truly Different Address in FUB", value: 262, sort_order: 35 }),
+  breakdownRow({ id: 136, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers_addresses", label: "Still Missing Street in FUB", value: 10, sort_order: 36 }),
+  breakdownRow({ id: 137, section: "skyslope_client_contacts_audit_dec2026", segment_group: "closed_buyers_addresses", label: "SkySlope Contact Mailing Address Present", value: 16, sort_order: 37 }),
+  breakdownRow({ id: 138, section: "skyslope_client_contacts_audit_dec2026", segment_group: "phases_completed", label: "Phase 1", value: 114, notes: "Completed", sort_order: 38 }),
+  breakdownRow({ id: 139, section: "skyslope_client_contacts_audit_dec2026", segment_group: "phases_completed", label: "Phase 2", value: 106, notes: "Completed", sort_order: 39 }),
+  breakdownRow({ id: 140, section: "skyslope_client_contacts_audit_dec2026", segment_group: "phases_completed", label: "Phase 3", value: 76, notes: "Completed", sort_order: 40 }),
+];
+
+const HAR_BUYERS: BreakdownRow[] = [
+  breakdownRow({ id: 201, section: "har_buyers_verification_dec2026", segment_group: "har_scope", label: "All-Time HAR Buyers Verified", value: 2079, pct_of_total: 100.0, sort_order: 1 }),
+  breakdownRow({ id: 202, section: "har_buyers_verification_dec2026", segment_group: "har_scope", label: "Still Own Property (Active Homeowners)", value: 1210, pct_of_total: 58.2, sort_order: 2 }),
+  breakdownRow({ id: 203, section: "har_buyers_verification_dec2026", segment_group: "har_scope", label: "Named Buyers", value: 1578, pct_of_total: 75.9, sort_order: 3 }),
+  breakdownRow({ id: 204, section: "har_buyers_verification_dec2026", segment_group: "har_scope", label: "2020–2026 Buyers Still Own", value: 801, pct_of_total: 76.2, sort_order: 4 }),
+  breakdownRow({ id: 205, section: "har_buyers_verification_dec2026", segment_group: "har_scope", label: "Pre-2020 Buyers Still Own", value: 409, pct_of_total: 39.8, sort_order: 5 }),
+  breakdownRow({ id: 206, section: "har_buyers_verification_dec2026", segment_group: "ownership_status", label: "Still Owns & Lives There", value: 998, pct_of_total: 82.5, sort_order: 6 }),
+  breakdownRow({ id: 207, section: "har_buyers_verification_dec2026", segment_group: "ownership_status", label: "Still Owns — Rental / Absentee", value: 183, pct_of_total: 15.1, sort_order: 7 }),
+  breakdownRow({ id: 208, section: "har_buyers_verification_dec2026", segment_group: "ownership_status", label: "Still Owns — Trust / Family Match", value: 29, pct_of_total: 2.4, sort_order: 8 }),
+  breakdownRow({ id: 209, section: "har_buyers_verification_dec2026", segment_group: "fub_handoff", label: "Existing FUB Active Homeowners (Updates Queued)", value: 1018, pct_of_total: 84.1, sort_order: 9 }),
+  breakdownRow({ id: 210, section: "har_buyers_verification_dec2026", segment_group: "fub_handoff", label: "Unique Single FUB Person IDs", value: 959, sort_order: 10 }),
+  breakdownRow({ id: 211, section: "har_buyers_verification_dec2026", segment_group: "fub_handoff", label: "Flagged Ambiguous / Unresolved (Hold for Review)", value: 30, sort_order: 11 }),
+  breakdownRow({ id: 212, section: "har_buyers_verification_dec2026", segment_group: "fub_handoff", label: "Missing from FUB (Fresh RPR Valuation Pass)", value: 192, pct_of_total: 15.9, sort_order: 12 }),
+  breakdownRow({ id: 213, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Galveston", value: 104, sort_order: 13 }),
+  breakdownRow({ id: 214, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Harris", value: 61, sort_order: 14 }),
+  breakdownRow({ id: 215, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Brazoria", value: 12, sort_order: 15 }),
+  breakdownRow({ id: 216, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Fort Bend", value: 8, sort_order: 16 }),
+  breakdownRow({ id: 217, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Montgomery", value: 4, sort_order: 17 }),
+  breakdownRow({ id: 218, section: "har_buyers_verification_dec2026", segment_group: "missing_by_county", label: "Liberty", value: 3, sort_order: 18 }),
 ];
 
 const COUNTY: CountyPullRow[] = [
@@ -334,8 +417,15 @@ const COUNTY: CountyPullRow[] = [
   },
 ];
 
-export function dbRecon2027Fixture(opts?: { legacy?: boolean }): ReconFixture {
+export function dbRecon2027Fixture(opts?: { legacy?: boolean; isStaff?: boolean; includeSkySlopeAudit?: boolean; includeHarBuyers?: boolean }): ReconFixture {
   const legacy = opts?.legacy === true;
+  const includeSkySlopeAudit = opts?.includeSkySlopeAudit !== false;
+  const includeHarBuyers = opts?.includeHarBuyers !== false;
+  const breakdown = [
+    ...BREAKDOWN,
+    ...(includeSkySlopeAudit ? SKYSLOPE_AUDIT : []),
+    ...(includeHarBuyers ? HAR_BUYERS : []),
+  ];
   const dailyTeam = DAILY_TEAM.map((day) => teamRow({
     snapshot_key: day.key,
     snapshot_label: day.label,
@@ -353,12 +443,12 @@ export function dbRecon2027Fixture(opts?: { legacy?: boolean }): ReconFixture {
     remaining_non_tx: 180,
   }));
   return {
-    isStaff: true,
+    isStaff: opts?.isStaff !== false,
     team: legacy ? [...ANCHOR_TEAM, { ...LIVE_TEAM, sort_order: 4 }] : [...ANCHOR_TEAM, ...dailyTeam, LIVE_TEAM],
     agents: buildAgents(!legacy),
     ponds: buildPonds(!legacy),
     spend: SPEND,
-    breakdown: BREAKDOWN,
+    breakdown,
     plan: PLAN,
     countyPulls: COUNTY,
   };

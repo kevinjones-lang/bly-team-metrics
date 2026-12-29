@@ -5,7 +5,12 @@ import { dbRecon2027Fixture } from "./dev/dbRecon2027.fixture";
 import "./styles.css";
 
 const params = new URLSearchParams(window.location.search);
-const fixture = dbRecon2027Fixture({ legacy: params.get("legacy") === "1" });
+const fixture = dbRecon2027Fixture({
+  legacy: params.get("legacy") === "1",
+  isStaff: params.get("staff") !== "0",
+  includeSkySlopeAudit: params.get("audit") !== "0",
+  includeHarBuyers: params.get("har") !== "0",
+});
 
 function Unavailable() {
   return <p style={{ fontFamily: "Georgia, serif", padding: 24 }}>Database Reconciliation 2027 preview is for local development only.</p>;
