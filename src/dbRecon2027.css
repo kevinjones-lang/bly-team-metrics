@@ -978,8 +978,25 @@
   align-items: baseline;
   margin-bottom: 6px;
 }
+.skyslope-status-head span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.skyslope-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
 .skyslope-status-row .track { height: 8px; background: #10141c; border-radius: 4px; overflow: hidden; }
 .skyslope-status-row .fill { height: 100%; background: var(--ck-teal); }
+.skyslope-swatch.teal, .skyslope-status-row .fill.teal { background: var(--ck-teal); }
+.skyslope-swatch.gold, .skyslope-status-row .fill.gold { background: var(--ck-gold); }
+.skyslope-swatch.coral, .skyslope-status-row .fill.coral { background: var(--ck-coral); }
+.skyslope-swatch.blue, .skyslope-status-row .fill.blue { background: var(--ck-blue-lit); }
 .skyslope-status-row .recon-note { margin: 6px 0 0; }
 .skyslope-role-table { margin-top: 8px; }
 .skyslope-buyer-grid,
@@ -1044,6 +1061,8 @@
   align-items: baseline;
   margin-bottom: 6px;
 }
+.har-status-head span:first-child { min-width: 0; }
+.har-status-value { white-space: nowrap; flex: 0 0 auto; }
 .har-status-row .track { height: 8px; background: #10141c; border-radius: 4px; overflow: hidden; }
 .har-status-row .fill { height: 100%; background: var(--ck-teal); }
 .har-status-row .recon-note { margin: 6px 0 0; }

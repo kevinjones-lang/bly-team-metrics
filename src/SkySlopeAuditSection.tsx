@@ -22,23 +22,35 @@ function AuditKpi(props: { label: string; value: string; hint?: string }) {
   );
 }
 
-function AuditStatusRows(props: { rows: BreakdownRow[]; base: number | null; ariaLabel: string }) {
+function AuditStatusRows(props: {
+  rows: BreakdownRow[];
+  base: number | null;
+  ariaLabel: string;
+  tones?: readonly string[];
+}) {
   if (!props.rows.length) return null;
+  const showTrack = props.base != null;
   return (
     <div className="skyslope-status" aria-label={props.ariaLabel}>
-      {props.rows.map((row) => {
+      {props.rows.map((row, index) => {
         const value = breakdownNum(row, "value");
         const fill = Math.max(0, Math.min(100, pctOf(value, props.base) ?? 0));
         const notes = skySlopeAuditNotes(row.notes);
+        const tone = props.tones?.[index % props.tones.length];
         return (
           <div key={row.id} className="skyslope-status-row">
             <div className="skyslope-status-head">
-              <span>{row.label}</span>
+              <span>
+                {tone ? <i className={`skyslope-swatch ${tone}`} aria-hidden="true" /> : null}
+                {row.label}
+              </span>
               <span className="ck-num">{fmtCount(value)}</span>
             </div>
-            <div className="track" role="presentation">
-              <div className="fill" style={{ width: `${fill}%` }} />
-            </div>
+            {showTrack ? (
+              <div className="track" role="presentation">
+                <div className={`fill${tone ? ` ${tone}` : ""}`} style={{ width: `${fill}%` }} />
+              </div>
+            ) : null}
             {notes ? <p className="recon-note">{notes}</p> : null}
           </div>
         );
@@ -152,7 +164,7 @@ function AddressAudit(props: { rows: BreakdownRow[]; matchedBly: number | null }
           })}
         </div>
       ) : null}
-      <AuditStatusRows rows={proportionRows} base={base || null} ariaLabel="Closed buyer address audit" />
+      <AuditStatusRows rows={proportionRows} base={base || null} ariaLabel="Closed buyer address audit" tones={tones} />
       {mailingRows.length ? <AuditStatusRows rows={mailingRows} base={null} ariaLabel="SkySlope mailing address" /> : null}
     </div>
   );
@@ -164,16 +176,19 @@ function PhaseCards(props: { rows: BreakdownRow[] }) {
     <div className="skyslope-phases">
       <div className="ck-placard">Phases 1–3 already completed</div>
       <div className="skyslope-phase-grid">
-        {props.rows.map((row) => (
-          <article key={row.id} className="plan-card done">
-            <div className="plan-card-top">
-              <span className="plan-phase">{row.label}</span>
-              <span className="plan-status done">Completed</span>
-            </div>
-            <b className="ck-num">{fmtCount(breakdownNum(row, "value"))}</b>
-            {skySlopeAuditNotes(row.notes) ? <p>{skySlopeAuditNotes(row.notes)}</p> : null}
-          </article>
-        ))}
+        {props.rows.map((row) => {
+          const notes = skySlopeAuditNotes(row.notes);
+          return (
+            <article key={row.id} className="plan-card done">
+              <div className="plan-card-top">
+                <span className="plan-phase">{row.label}</span>
+                <span className="plan-status done">Completed</span>
+              </div>
+              <b className="ck-num">{fmtCount(breakdownNum(row, "value"))}</b>
+              {notes && !/^completed$/i.test(notes) ? <p>{notes}</p> : null}
+            </article>
+          );
+        })}
       </div>
     </div>
   );

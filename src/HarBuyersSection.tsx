@@ -35,7 +35,7 @@ function HarStatusRows(props: { rows: BreakdownRow[]; base: number | null; ariaL
           <div key={row.id} className="har-status-row">
             <div className="har-status-head">
               <span>{row.label}</span>
-              <span className="ck-num">
+              <span className="ck-num har-status-value">
                 {fmtCount(value)}
                 {storedPct != null ? ` · ${fmtPct(storedPct)}` : ""}
               </span>
